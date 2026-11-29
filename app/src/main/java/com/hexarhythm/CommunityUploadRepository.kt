@@ -129,7 +129,17 @@ object CommunityUploadRepository {
         val userId = currentUserId(context) ?: error("Sign in before uploading.")
         require(durationSeconds in 1..600) { "Uploads must be 10 minutes or shorter." }
         require(fileSize in 1..(45L * 1024L * 1024L)) { "File must be smaller than 45 MB." }
-        val safeName = UUID.randomUUID().toString() + ".audio"
+        val extension = when (mimeType.lowercase()) {
+            "audio/mpeg", "audio/mp3" -> "mp3"
+            "audio/mp4", "audio/x-m4a" -> "m4a"
+            "audio/aac" -> "aac"
+            "audio/wav", "audio/x-wav" -> "wav"
+            "audio/ogg" -> "ogg"
+            "audio/flac", "audio/x-flac" -> "flac"
+            "audio/webm" -> "webm"
+            else -> "bin"
+        }
+        val safeName = UUID.randomUUID().toString() + ".$extension"
         val path = "$userId/$safeName"
         val encodedPath = path.split("/").joinToString("/") { URLEncoder.encode(it, "UTF-8") }
         val connection = (URL("$baseUrl/storage/v1/object/community-audio/$encodedPath").openConnection() as HttpURLConnection).apply {
