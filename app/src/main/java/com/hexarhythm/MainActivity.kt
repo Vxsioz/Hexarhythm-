@@ -103,6 +103,8 @@ fun HexarhythmApp() {
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val artworkWidth = (screenWidth * 0.82f).coerceAtMost(380.dp)
     var trendingTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var trendingLoading by remember { mutableStateOf(true) }
+    var trendingError by remember { mutableStateOf(false) }
     var recentlyPlayed by remember { mutableStateOf(TrackStore.loadRecentTracks(context)) }
     var recentSearches by remember { mutableStateOf(TrackStore.loadSearches(context)) }
     var crossfadeEnabled by remember { mutableStateOf(context.getSharedPreferences("playback_settings", 0).getBoolean("crossfade_enabled", true)) }
@@ -210,7 +212,12 @@ fun HexarhythmApp() {
     }
 
     LaunchedEffect(Unit) {
-        trendingTracks = runCatching { AudiusRepository.trendingTracks() }.getOrDefault(emptyList())
+        trendingLoading = true
+        trendingError = false
+        val result = runCatching { AudiusRepository.trendingTracks() }
+        trendingTracks = result.getOrDefault(emptyList())
+        trendingError = result.isFailure
+        trendingLoading = false
     }
 
     LaunchedEffect(query, selectedTab) {
@@ -491,7 +498,22 @@ fun HexarhythmApp() {
                                     DiscoveryTrackCard(track) { playTrack(track) }
                                 }
                             }
-                            if (trendingTracks.isEmpty()) Text("Loading trending tracks...", color = Muted, modifier = Modifier.padding(22.dp))
+                            if (trendingLoading) {
+                                Text("Loading trending tracks...", color = Muted, modifier = Modifier.padding(22.dp))
+                            } else if (trendingError) {
+                                Text("Could not load trending tracks. Check your connection and try again.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp).clickable {
+                                    trendingLoading = true
+                                    trendingError = false
+                                    kotlinx.coroutines.MainScope().launch {
+                                        val result = runCatching { AudiusRepository.trendingTracks() }
+                                        trendingTracks = result.getOrDefault(emptyList())
+                                        trendingError = result.isFailure
+                                        trendingLoading = false
+                                    }
+                                })
+                            } else if (trendingTracks.isEmpty()) {
+                                Text("No trending tracks are available right now.", color = Muted, modifier = Modifier.padding(22.dp))
+                            }
                             Text("Explore more music in Search.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp).clickable { selectedTab = "Search" })
                         }
                     }
