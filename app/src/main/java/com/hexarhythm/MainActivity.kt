@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.delay
@@ -295,14 +296,22 @@ fun TrackRow(track: Track, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            Modifier.size(50.dp).background(
-                Brush.linearGradient(listOf(Color(0xFF3E3565), Color(0xFF1D4950))),
-                RoundedCornerShape(12.dp)
-            ),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("♫", fontSize = 23.sp, color = Color.White)
+        if (track.artworkUrl != null) {
+            AsyncImage(
+                model = track.artworkUrl,
+                contentDescription = "Track artwork",
+                modifier = Modifier.size(50.dp).background(Panel, RoundedCornerShape(12.dp))
+            )
+        } else {
+            Box(
+                Modifier.size(50.dp).background(
+                    Brush.linearGradient(listOf(Color(0xFF3E3565), Color(0xFF1D4950))),
+                    RoundedCornerShape(12.dp)
+                ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("♫", fontSize = 23.sp, color = Color.White)
+            }
         }
         Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
             Text(track.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
