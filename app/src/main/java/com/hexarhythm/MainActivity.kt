@@ -485,50 +485,53 @@ fun HexarhythmApp() {
                         if (importError != null) {
                             Text(importError ?: "", color = Color(0xFFFF8A8A), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp))
                         }
-                        Text("IMPORTED MUSIC  ·  ${importedTracks.size}", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
-                        Text(
-                            "USING ${formatStorageSize(importedTracks.sumOf { LocalMusicStore.fileSize(it) })} OF APP STORAGE",
-                            color = Muted,
-                            fontSize = 10.sp,
-                            letterSpacing = 0.8.sp,
-                            modifier = Modifier.padding(horizontal = 22.dp, vertical = 2.dp)
-                        )
-                        if (importedTracks.isEmpty()) {
-                            Text("Import audio files to keep a private copy inside Hexarhythm. You can delete the original files afterward.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
-                        } else {
-                            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
-                                items(importedTracks, key = { it.id }) { track ->
-                                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(48.dp).background(Panel, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                                            Text("♫", color = Violet, fontSize = 22.sp)
-                                        }
-                                        Column(Modifier.weight(1f).padding(start = 12.dp).clickable { playTrack(track) }) {
-                                            Text(track.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
-                                            Text(track.artist + " · On this device", color = Muted, fontSize = 11.sp, maxLines = 1)
-                                            Text(formatStorageSize(LocalMusicStore.fileSize(track)), color = Muted, fontSize = 10.sp)
-                                        }
-                                        Text(if (favorites.any { it.id == track.id }) "♥" else "♡", color = if (favorites.any { it.id == track.id }) Violet else Muted, fontSize = 19.sp, modifier = Modifier.clickable { toggleFavorite(track) }.padding(8.dp))
-                                        Text("▶", color = Violet, modifier = Modifier.clickable { playTrack(track) }.padding(8.dp))
-                                        Text("×", color = Muted, fontSize = 20.sp, modifier = Modifier.clickable {
-                                            LocalMusicStore.delete(context, track)
-                                            importedTracks = LocalMusicStore.load(context)
-                                            if (selectedTrack?.id == track.id) {
-                                                player?.stop()
-                                                selectedTrack = null
-                                            }
-                                        }.padding(8.dp))
-                                    }
+                        LazyColumn(
+                            Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)
+                        ) {
+                            item {
+                                Text("IMPORTED MUSIC  ·  ${importedTracks.size}", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(horizontal = 2.dp, vertical = 8.dp))
+                                Text(
+                                    "USING ${formatStorageSize(importedTracks.sumOf { LocalMusicStore.fileSize(it) })} OF APP STORAGE",
+                                    color = Muted,
+                                    fontSize = 10.sp,
+                                    letterSpacing = 0.8.sp,
+                                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+                                )
+                                if (importedTracks.isEmpty()) {
+                                    Text("Import audio files to keep a private copy inside Hexarhythm. You can delete the original files afterward.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
                                 }
                             }
-                        }
-                        Text("FAVORITE TRACKS  ·  " + favorites.size, color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
-                        if (favorites.isEmpty()) {
-                            Text("Save tracks with the heart icon and they will stay here.", color = Muted, modifier = Modifier.padding(22.dp))
-                        } else {
-                            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
-                                items(favorites, key = { it.id }) { track ->
-                                    TrackRow(track, true, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) })
+                            items(importedTracks, key = { "imported_${it.id}" }) { track ->
+                                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(48.dp).background(Panel, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                                        Text("♫", color = Violet, fontSize = 22.sp)
+                                    }
+                                    Column(Modifier.weight(1f).padding(start = 12.dp).clickable { playTrack(track) }) {
+                                        Text(track.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
+                                        Text(track.artist + " · On this device", color = Muted, fontSize = 11.sp, maxLines = 1)
+                                        Text(formatStorageSize(LocalMusicStore.fileSize(track)), color = Muted, fontSize = 10.sp)
+                                    }
+                                    Text(if (favorites.any { it.id == track.id }) "♥" else "♡", color = if (favorites.any { it.id == track.id }) Violet else Muted, fontSize = 19.sp, modifier = Modifier.clickable { toggleFavorite(track) }.padding(8.dp))
+                                    Text("▶", color = Violet, modifier = Modifier.clickable { playTrack(track) }.padding(8.dp))
+                                    Text("×", color = Muted, fontSize = 20.sp, modifier = Modifier.clickable {
+                                        LocalMusicStore.delete(context, track)
+                                        importedTracks = LocalMusicStore.load(context)
+                                        if (selectedTrack?.id == track.id) {
+                                            player?.stop()
+                                            selectedTrack = null
+                                        }
+                                    }.padding(8.dp))
                                 }
+                            }
+                            item {
+                                Text("FAVORITE TRACKS  ·  " + favorites.size, color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(horizontal = 2.dp, vertical = 12.dp))
+                                if (favorites.isEmpty()) {
+                                    Text("Save tracks with the heart icon and they will stay here.", color = Muted, modifier = Modifier.padding(vertical = 8.dp))
+                                }
+                            }
+                            items(favorites, key = { "favorite_${it.id}" }) { track ->
+                                TrackRow(track, true, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) })
                             }
                         }
                     }
