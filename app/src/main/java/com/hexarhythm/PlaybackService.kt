@@ -16,7 +16,7 @@ class PlaybackService : MediaSessionService() {
     private lateinit var activePlayer: ExoPlayer
     private lateinit var standbyPlayer: ExoPlayer
     private val handler = Handler(Looper.getMainLooper())
-    private val crossfadeDurationMs = 4_000L
+    private var currentFadeDurationMs = 4_000L
     private var preloadedIndex = -1
     private var fading = false
     private var fadeStartPositionMs = 0L
@@ -54,7 +54,7 @@ class PlaybackService : MediaSessionService() {
         override fun run() {
             if (!fading) return
             val elapsed = max(0L, activePlayer.currentPosition - fadeStartPositionMs)
-            val progress = (elapsed.toFloat() / crossfadeDurationMs).coerceIn(0f, 1f)
+            val progress = (elapsed.toFloat() / currentFadeDurationMs).coerceIn(0f, 1f)
             activePlayer.volume = AudioEngine.equalPowerFadeGain(progress, false)
             standbyPlayer.volume = AudioEngine.equalPowerFadeGain(progress, true)
 
@@ -86,9 +86,12 @@ class PlaybackService : MediaSessionService() {
         val nextIndex = activePlayer.currentMediaItemIndex + 1
         if (preloadedIndex != nextIndex || standbyPlayer.playbackState != Player.STATE_READY) return
 
+        val preferences = getSharedPreferences("playback_settings", MODE_PRIVATE)
+        if (!preferences.getBoolean("crossfade_enabled", true)) return
+        currentFadeDurationMs = preferences.getInt("crossfade_seconds", 4).coerceIn(2, 12) * 1_000L
         val duration = activePlayer.duration
-        if (duration <= crossfadeDurationMs) return
-        if (activePlayer.currentPosition >= duration - crossfadeDurationMs) {
+        if (duration <= currentFadeDurationMs) return
+        if (activePlayer.currentPosition >= duration - currentFadeDurationMs) {
             fading = true
             fadeStartPositionMs = activePlayer.currentPosition
             standbyPlayer.volume = 0f
