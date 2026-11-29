@@ -156,6 +156,18 @@ object CommunityUploadRepository {
         }
     }
 
+    suspend fun loadOwnProfileUploads(context: Context): List<CommunityTrack> = withContext(Dispatchers.IO) {
+        val userId = currentUserId(context) ?: error("Sign in first.")
+        val owner = URLEncoder.encode(userId, "UTF-8")
+        val raw = request(context, "/rest/v1/community_tracks?select=*&uploader_id=eq.$owner&order=created_at.desc&limit=100", authenticated = true)
+        val array = JSONArray(raw)
+        buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                add(CommunityTrack(item.optString("id"), item.optString("title"), item.optString("artist"), item.optString("storage_path"), item.optInt("duration_seconds"), item.optInt("star_count"), item.optString("uploader_id"), item.optString("created_at"), item.optBoolean("profile_visible", true), item.optInt("plays_count")))
+            }
+        }
+    }
     suspend fun setProfileVisibility(context: Context, trackId: String, visible: Boolean) = withContext(Dispatchers.IO) {
         val id = URLEncoder.encode(trackId, "UTF-8")
         request(context, "/rest/v1/community_tracks?id=eq.$id", "PATCH", JSONObject().put("profile_visible", visible).toString().toByteArray(), authenticated = true, extraHeaders = mapOf("Prefer" to "return=minimal"))
