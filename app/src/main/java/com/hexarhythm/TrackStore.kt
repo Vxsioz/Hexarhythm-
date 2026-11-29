@@ -23,7 +23,10 @@ object TrackStore {
                     genre = item.optString("genre"),
                     artworkUrl = item.optString("artworkUrl").takeIf { it.isNotBlank() },
                     durationSeconds = item.optInt("durationSeconds"),
-                    streamUrl = item.optString("streamUrl")
+                    streamUrl = item.optString("streamUrl"),
+                    source = item.optString("source", "Audius"),
+                    externalUrl = item.optString("externalUrl").takeIf { it.isNotBlank() },
+                    isPreview = item.optBoolean("isPreview", false)
                 ))
             }
         }
@@ -39,7 +42,7 @@ object TrackStore {
         return buildList {
             for (i in 0 until array.length()) {
                 val item = array.optJSONObject(i) ?: continue
-                add(Track(item.optString("id"), item.optString("title"), item.optString("artist"), item.optString("genre"), item.optString("artworkUrl").takeIf { it.isNotBlank() }, item.optInt("durationSeconds"), item.optString("streamUrl")))
+                add(Track(item.optString("id"), item.optString("title"), item.optString("artist"), item.optString("genre"), item.optString("artworkUrl").takeIf { it.isNotBlank() }, item.optInt("durationSeconds"), item.optString("streamUrl"), item.optString("source", "Audius"), item.optString("externalUrl").takeIf { it.isNotBlank() }, item.optBoolean("isPreview", false)))
             }
         }
     }
@@ -52,6 +55,7 @@ object TrackStore {
                 put("id", item.id); put("title", item.title); put("artist", item.artist)
                 put("genre", item.genre); put("artworkUrl", item.artworkUrl ?: "")
                 put("durationSeconds", item.durationSeconds); put("streamUrl", item.streamUrl)
+                put("source", item.source); put("externalUrl", item.externalUrl ?: ""); put("isPreview", item.isPreview)
             })
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(RECENT, array.toString()).apply()
@@ -83,6 +87,9 @@ object TrackStore {
                 put("artworkUrl", track.artworkUrl ?: "")
                 put("durationSeconds", track.durationSeconds)
                 put("streamUrl", track.streamUrl)
+                put("source", track.source)
+                put("externalUrl", track.externalUrl ?: "")
+                put("isPreview", track.isPreview)
             })
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -95,6 +102,7 @@ object TrackStore {
         put("id", track.id); put("title", track.title); put("artist", track.artist)
         put("genre", track.genre); put("artworkUrl", track.artworkUrl ?: "")
         put("durationSeconds", track.durationSeconds); put("streamUrl", track.streamUrl)
+        put("source", track.source); put("externalUrl", track.externalUrl ?: ""); put("isPreview", track.isPreview)
     }
 
     private fun trackFromJson(item: JSONObject) = Track(
@@ -104,7 +112,10 @@ object TrackStore {
         genre = item.optString("genre"),
         artworkUrl = item.optString("artworkUrl").takeIf { it.isNotBlank() },
         durationSeconds = item.optInt("durationSeconds"),
-        streamUrl = item.optString("streamUrl")
+        streamUrl = item.optString("streamUrl"),
+        source = item.optString("source", "Audius"),
+        externalUrl = item.optString("externalUrl").takeIf { it.isNotBlank() },
+        isPreview = item.optBoolean("isPreview", false)
     )
 
     fun loadPlaylists(context: Context): List<Playlist> {
