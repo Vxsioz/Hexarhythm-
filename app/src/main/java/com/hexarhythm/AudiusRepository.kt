@@ -19,10 +19,11 @@ data class Track(
 
 object AudiusRepository {
     private const val BASE_URL = "https://api.audius.co/v1"
+    private const val APP_NAME = "Hexarhythm"
 
     suspend fun searchTracks(query: String): List<Track> = withContext(Dispatchers.IO) {
         val encodedQuery = URLEncoder.encode(query.trim(), "UTF-8")
-        val connection = (URL("$BASE_URL/tracks/search?query=$encodedQuery&limit=25").openConnection() as HttpURLConnection).apply {
+        val connection = (URL("$BASE_URL/tracks/search?query=$encodedQuery&limit=25&app_name=$APP_NAME").openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12000
             readTimeout = 20000
@@ -56,7 +57,7 @@ object AudiusRepository {
                             genre = item.optString("genre"),
                             artworkUrl = artwork,
                             durationSeconds = item.optInt("duration", 0),
-                            streamUrl = "$BASE_URL/tracks/$id/stream"
+                            streamUrl = "$BASE_URL/tracks/$id/stream?app_name=$APP_NAME"
                         )
                     )
                 }
