@@ -29,7 +29,7 @@ class LyricsParserTest {
     @Test
     fun ignoresMetadataAndMalformedLines() {
         val lines = LyricsRepository.parseLrc(
-            "[ar:Artist]\nnot a timestamp\n[00:03.00]Valid lyric\n[00:99.00]"
+            "[ar:Artist]\nnot a timestamp\n[00:03.00]Valid lyric\n[00:99.00]Invalid seconds\n[00:60.00]Also invalid"
         )
 
         assertEquals(1, lines.size)
