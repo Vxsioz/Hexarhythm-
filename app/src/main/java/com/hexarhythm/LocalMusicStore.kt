@@ -33,16 +33,29 @@ object LocalMusicStore {
         }
     }
 
+    fun fileSize(track: Track): Long {
+        val path = Uri.parse(track.streamUrl).path ?: return 0L
+        return File(path).takeIf { it.exists() }?.length() ?: 0L
+    }
+
+    fun totalSize(context: Context): Long = load(context).sumOf(::fileSize)
+
     fun import(context: Context, uri: Uri): Track {
         val directory = File(context.filesDir, "imported_music").apply { mkdirs() }
         val id = "local_" + UUID.randomUUID().toString()
         val extension = context.contentResolver.getType(uri)?.substringAfter("/")?.lowercase()
             ?.takeIf { it.matches(Regex("[a-z0-9]{2,5}")) } ?: "audio"
         val destination = File(directory, "$id.$extension")
-        context.contentResolver.openInputStream(uri).use { input ->
-            requireNotNull(input) { "Unable to open the selected audio file." }.use { source ->
-                destination.outputStream().use { output -> source.copyTo(output) }
+        try {
+            context.contentResolver.openInputStream(uri).use { input ->
+                requireNotNull(input) { "Unable to open the selected audio file." }.use { source ->
+                    destination.outputStream().use { output -> source.copyTo(output) }
+                }
             }
+            require(destination.length() > 0L) { "The selected audio file is empty." }
+        } catch (error: Exception) {
+            destination.delete()
+            throw error
         }
 
         val retriever = MediaMetadataRetriever()
