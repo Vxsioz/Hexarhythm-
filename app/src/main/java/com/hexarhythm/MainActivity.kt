@@ -81,9 +81,9 @@ fun HexarhythmApp() {
     var selectedTrack by remember { mutableStateOf<Track?>(null) }
     var isSearching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
     var isPlaying by remember { mutableStateOf(false) }
     var favorites by remember { mutableStateOf(TrackStore.loadFavorites(context)) }
-    val context = LocalContext.current
     var player by remember { mutableStateOf<MediaController?>(null) }
 
     DisposableEffect(context) {
