@@ -135,7 +135,7 @@ object AppleMusicRepository {
             buildList {
                 for (index in 0 until results.length()) {
                     val item = results.optJSONObject(index) ?: continue
-                    val preview = item.optString("previewUrl").takeIf { it.startsWith("https://") } ?: continue
+                    val storeUrl = item.optString("trackViewUrl").takeIf { it.startsWith("https://") } ?: continue
                     val trackId = item.optLong("trackId", -1L)
                     if (trackId <= 0L) continue
                     val artwork = item.optString("artworkUrl100")
@@ -148,10 +148,10 @@ object AppleMusicRepository {
                         genre = item.optString("primaryGenreName"),
                         artworkUrl = artwork,
                         durationSeconds = (item.optLong("trackTimeMillis", 0L) / 1000L).toInt(),
-                        streamUrl = preview,
+                        streamUrl = "",
                         source = "Apple Music",
-                        externalUrl = item.optString("trackViewUrl").takeIf { it.startsWith("https://") },
-                        isPreview = true
+                        externalUrl = storeUrl,
+                        isPreview = false
                     ))
                 }
             }
