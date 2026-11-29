@@ -2,7 +2,6 @@ package com.hexarhythm
 
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
@@ -34,6 +33,18 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
+        override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+            if (!fading) prepareNextTrack()
+        }
+
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            if (!fading) prepareNextTrack()
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            if (!fading) prepareNextTrack()
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (fading) {
                 if (isPlaying) standbyPlayer.play() else standbyPlayer.pause()
@@ -41,9 +52,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-            if (fading) {
-                cancelCrossfade()
-            }
+            if (fading) cancelCrossfade()
         }
     }
 
@@ -96,8 +105,8 @@ class PlaybackService : MediaSessionService() {
         if (fading || !activePlayer.isPlaying || !activePlayer.isCommandAvailable(Player.COMMAND_GET_TIMELINE)) return
         if (!activePlayer.hasNextMediaItem()) return
 
-        val nextIndex = activePlayer.currentMediaItemIndex + 1
-        if (preloadedIndex != nextIndex || standbyPlayer.playbackState != Player.STATE_READY) return
+        val nextIndex = activePlayer.nextMediaItemIndex
+        if (nextIndex < 0 || preloadedIndex != nextIndex || standbyPlayer.playbackState != Player.STATE_READY) return
 
         val preferences = getSharedPreferences("playback_settings", MODE_PRIVATE)
         if (!preferences.getBoolean("crossfade_enabled", true)) return
@@ -115,7 +124,8 @@ class PlaybackService : MediaSessionService() {
 
     private fun prepareNextTrack() {
         if (!::activePlayer.isInitialized || !::standbyPlayer.isInitialized || fading) return
-        if (!activePlayer.hasNextMediaItem()) {
+        val nextIndex = if (activePlayer.hasNextMediaItem()) activePlayer.nextMediaItemIndex else -1
+        if (nextIndex < 0 || nextIndex >= activePlayer.mediaItemCount) {
             standbyPlayer.pause()
             standbyPlayer.stop()
             standbyPlayer.clearMediaItems()
@@ -124,11 +134,12 @@ class PlaybackService : MediaSessionService() {
             return
         }
 
-        val nextIndex = activePlayer.currentMediaItemIndex + 1
         val items = (0 until activePlayer.mediaItemCount).map { activePlayer.getMediaItemAt(it) }
         standbyPlayer.pause()
         standbyPlayer.stop()
         standbyPlayer.clearMediaItems()
+        standbyPlayer.shuffleModeEnabled = activePlayer.shuffleModeEnabled
+        standbyPlayer.repeatMode = activePlayer.repeatMode
         standbyPlayer.setMediaItems(items, nextIndex, C.TIME_UNSET)
         standbyPlayer.volume = 0f
         preloadedIndex = nextIndex
