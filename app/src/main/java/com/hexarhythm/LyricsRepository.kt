@@ -141,7 +141,7 @@ object LyricsRepository {
         return plainLines.takeIf { it.isNotEmpty() }?.let { TrackLyrics(it, false) }
     }
 
-    private fun parseLrc(source: String): List<LyricLine> {
+    internal fun parseLrc(source: String): List<LyricLine> {
         val pattern = Regex("\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?\\]")
         return source.lines().flatMap { line ->
             val matches = pattern.findAll(line).toList()
