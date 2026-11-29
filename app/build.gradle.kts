@@ -9,6 +9,8 @@ android {
     compileSdk = 36
 
     defaultConfig {
+        buildConfigField("String", "SUPABASE_URL", "\"\u0024{project.findProperty("SUPABASE_URL") ?: ""}\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"\u0024{project.findProperty("SUPABASE_ANON_KEY") ?: ""}\"")
         applicationId = "com.hexarhythm"
         minSdk = 26
         targetSdk = 36
@@ -33,6 +35,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
