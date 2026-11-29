@@ -380,7 +380,9 @@ fun HexarhythmApp() {
             .setSubtitle(if (track.isPreview) "30-second Apple Music preview" else track.source)
             .setArtworkUri(track.artworkUrl?.let { android.net.Uri.parse(it) })
             .build()
-        return MediaItem.Builder().setMediaId(track.id).setUri(track.streamUrl).setMediaMetadata(metadata).build()
+        val playableUri = AudioSourceRegistry.resolve(track)
+            ?: throw IllegalArgumentException("No playable audio provider is available for this track.")
+        return MediaItem.Builder().setMediaId(track.id).setUri(playableUri).setMediaMetadata(metadata).build()
     }
 
     fun playTrack(track: Track, queueContext: List<Track>? = null) {
