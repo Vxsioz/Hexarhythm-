@@ -20,8 +20,35 @@ data class TrackLyrics(
 
 object LyricsRepository {
     private const val BASE_URL = "https://lrclib.net/api"
+    private const val POSITIVE_CACHE_MS = 10 * 60 * 1000L
+    private const val NEGATIVE_CACHE_MS = 2 * 60 * 1000L
 
-    suspend fun findLyrics(track: Track): TrackLyrics? = withContext(Dispatchers.IO) {
+    private data class CacheEntry(val lyrics: TrackLyrics?, val savedAt: Long)
+    private val cache = mutableMapOf<String, CacheEntry>()
+
+    suspend fun findLyrics(track: Track): TrackLyrics? {
+        val key = listOf(track.title, track.artist, track.durationSeconds)
+            .joinToString("|") { it.toString().trim().lowercase() }
+        synchronized(cache) {
+            cache[key]?.let { entry ->
+                val ttl = if (entry.lyrics == null) NEGATIVE_CACHE_MS else POSITIVE_CACHE_MS
+                if (System.currentTimeMillis() - entry.savedAt < ttl) return entry.lyrics
+                cache.remove(key)
+            }
+        }
+
+        val result = fetchLyrics(track)
+        synchronized(cache) {
+            cache[key] = CacheEntry(result, System.currentTimeMillis())
+            if (cache.size > 100) {
+                val oldestKey = cache.minByOrNull { it.value.savedAt }?.key
+                if (oldestKey != null) cache.remove(oldestKey)
+            }
+        }
+        return result
+    }
+
+    private suspend fun fetchLyrics(track: Track): TrackLyrics? = withContext(Dispatchers.IO) {
         val trackName = encode(track.title)
         val artistName = encode(track.artist)
         val duration = track.durationSeconds.coerceAtLeast(0)
