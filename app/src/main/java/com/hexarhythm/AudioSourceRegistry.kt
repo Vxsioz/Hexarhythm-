@@ -34,7 +34,7 @@ private class AudiusAudioProvider : AudioSourceProvider {
         track.source.equals("Audius", ignoreCase = true)
 
     override fun resolve(track: Track): Uri? =
-        httpsUri(track.streamUrl)
+        secureHttpsUri(track.streamUrl)
 }
 
 private class CommunityUploadAudioProvider : AudioSourceProvider {
@@ -44,7 +44,7 @@ private class CommunityUploadAudioProvider : AudioSourceProvider {
         track.streamUrl.contains("/storage/v1/object/public/community-audio/")
 
     override fun resolve(track: Track): Uri? =
-        httpsUri(track.streamUrl)
+        secureHttpsUri(track.streamUrl)
 }
 
 object AudioSourceRegistry {
@@ -64,10 +64,9 @@ object AudioSourceRegistry {
 
     fun canPlay(track: Track): Boolean = resolve(track) != null
 
-    private fun httpsUri(value: String): Uri? {
-        val uri = Uri.parse(value)
-        return uri.takeIf {
-            it.scheme == "https" && !it.host.isNullOrBlank()
-        }
-    }
+}
+
+private fun secureHttpsUri(value: String): Uri? {
+    val uri = Uri.parse(value)
+    return uri.takeIf { it.scheme == "https" && !it.host.isNullOrBlank() }
 }
