@@ -27,7 +27,8 @@ object LocalMusicStore {
                     genre = "Local music",
                     artworkUrl = null,
                     durationSeconds = item.optInt("durationSeconds"),
-                    streamUrl = Uri.fromFile(File(path)).toString()
+                    streamUrl = Uri.fromFile(File(path)).toString(),
+                    source = "On device"
                 ))
             }
         }
@@ -72,7 +73,7 @@ object LocalMusicStore {
             runCatching { retriever.release() }
         }
 
-        val track = Track(id, title, artist, "Local music", null, durationSeconds, Uri.fromFile(destination).toString())
+        val track = Track(id, title, artist, "Local music", null, durationSeconds, Uri.fromFile(destination).toString(), source = "On device")
         val existing = load(context).filterNot { it.id == id }
         save(context, existing + track)
         return track
