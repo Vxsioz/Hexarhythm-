@@ -162,7 +162,7 @@ object CommunityUploadRepository {
             .put("artist", artist.trim().take(100))
             .put("storage_path", path)
             .put("duration_seconds", durationSeconds)
-        val created = JSONObject(request(
+        val createdRows = JSONArray(request(
             context,
             "/rest/v1/community_tracks?select=*",
             "POST",
@@ -170,11 +170,17 @@ object CommunityUploadRepository {
             extraHeaders = mapOf("Prefer" to "return=representation"),
             authenticated = true
         ))
-        val row = created.optJSONArray("data")?.optJSONObject(0)
-            ?: created.optJSONArray("")?.optJSONObject(0)
-            ?: runCatching { JSONArray(request(context, "/rest/v1/community_tracks?select=*&storage_path=eq.${URLEncoder.encode(path, "UTF-8")}")).optJSONObject(0) }.getOrNull()
+        val row = createdRows.optJSONObject(0)
             ?: error("Upload completed but the public track record could not be loaded.")
         CommunityTrack(row.optString("id"), row.optString("title"), row.optString("artist"), row.optString("storage_path"), row.optInt("duration_seconds"), row.optInt("star_count"), row.optString("uploader_id"), row.optString("created_at"))
+    }
+
+
+    suspend fun loadStarredIds(context: Context): Set<String> = withContext(Dispatchers.IO) {
+        val userId = currentUserId(context) ?: return@withContext emptySet()
+        val raw = request(context, "/rest/v1/community_track_stars?select=track_id&user_id=eq.${URLEncoder.encode(userId, "UTF-8")}", authenticated = true)
+        val array = JSONArray(raw)
+        buildSet { for (i in 0 until array.length()) array.optJSONObject(i)?.optString("track_id")?.takeIf { it.isNotBlank() }?.let(::add) }
     }
 
     suspend fun setStar(context: Context, trackId: String, starred: Boolean) = withContext(Dispatchers.IO) {
