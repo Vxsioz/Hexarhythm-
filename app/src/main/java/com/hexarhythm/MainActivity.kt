@@ -82,6 +82,7 @@ fun HexarhythmApp() {
     var isSearching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
     var isPlaying by remember { mutableStateOf(false) }
+    var favorites by remember { mutableStateOf(TrackStore.loadFavorites(context)) }
     val context = LocalContext.current
     var player by remember { mutableStateOf<MediaController?>(null) }
 
@@ -125,23 +126,32 @@ fun HexarhythmApp() {
         }
     }
 
+    fun mediaItem(track: Track): MediaItem {
+        val metadata = androidx.media3.common.MediaMetadata.Builder()
+            .setTitle(track.title)
+            .setArtist(track.artist)
+            .setArtworkUri(track.artworkUrl?.let { android.net.Uri.parse(it) })
+            .build()
+        return MediaItem.Builder().setUri(track.streamUrl).setMediaMetadata(metadata).build()
+    }
+
     fun playTrack(track: Track) {
         selectedTrack = track
         player?.let { controller ->
-            val metadata = androidx.media3.common.MediaMetadata.Builder()
-                .setTitle(track.title)
-                .setArtist(track.artist)
-                .setArtworkUri(track.artworkUrl?.let { android.net.Uri.parse(it) })
-                .build()
-            val item = MediaItem.Builder()
-                .setUri(track.streamUrl)
-                .setMediaMetadata(metadata)
-                .build()
-            controller.setMediaItem(item)
+            controller.setMediaItem(mediaItem(track))
             controller.prepare()
             controller.play()
             isPlaying = true
         }
+    }
+
+    fun toggleFavorite(track: Track) {
+        favorites = if (favorites.any { it.id == track.id }) favorites.filterNot { it.id == track.id } else favorites + track
+        TrackStore.saveFavorites(context, favorites)
+    }
+
+    fun addToQueue(track: Track) {
+        player?.addMediaItem(mediaItem(track))
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
@@ -212,7 +222,7 @@ fun HexarhythmApp() {
                             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
                         ) {
                             items(searchResults, key = { it.id }) { track ->
-                                TrackRow(track) { playTrack(track) }
+                                TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) })
                             }
                         }
                     }
@@ -221,13 +231,19 @@ fun HexarhythmApp() {
                     }
                 }
                 "Library" -> {
-                    Text("Your library", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(22.dp))
-                    Text(
-                        "Your saved tracks and playlists will appear here.",
-                        color = Muted,
-                        modifier = Modifier.padding(horizontal = 22.dp)
-                    )
-                    Spacer(Modifier.weight(1f))
+                    Column(Modifier.weight(1f)) {
+                        Text("Your library", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(22.dp))
+                        Text("FAVORITE TRACKS  ·  " + favorites.size, color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
+                        if (favorites.isEmpty()) {
+                            Text("Save tracks with the heart icon and they will stay here.", color = Muted, modifier = Modifier.padding(22.dp))
+                        } else {
+                            LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
+                                items(favorites, key = { it.id }) { track ->
+                                    TrackRow(track, true, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) })
+                                }
+                            }
+                        }
+                    }
                 }
                 else -> {
                     Column(modifier = Modifier.weight(1f).padding(horizontal = 22.dp)) {
@@ -321,7 +337,7 @@ fun HexarhythmApp() {
 }
 
 @Composable
-fun TrackRow(track: Track, onClick: () -> Unit) {
+fun TrackRow(track: Track, isFavorite: Boolean, onClick: () -> Unit, onFavorite: () -> Unit, onQueue: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -352,6 +368,8 @@ fun TrackRow(track: Track, onClick: () -> Unit) {
                 maxLines = 1
             )
         }
+        Text(if (isFavorite) "♥" else "♡", color = if (isFavorite) Violet else Muted, fontSize = 19.sp, modifier = Modifier.clickable(onClick = onFavorite).padding(horizontal = 7.dp, vertical = 8.dp))
+        Text("＋", color = Muted, fontSize = 18.sp, modifier = Modifier.clickable(onClick = onQueue).padding(horizontal = 7.dp, vertical = 8.dp))
         Text("▶", color = Violet, fontSize = 14.sp)
     }
 }
