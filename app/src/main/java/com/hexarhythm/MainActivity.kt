@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -87,6 +88,10 @@ fun HexarhythmApp() {
     var isPlayerExpanded by remember { mutableStateOf(false) }
     var playbackPosition by remember { mutableStateOf(0L) }
     var playbackDuration by remember { mutableStateOf(0L) }
+    var showLyrics by remember { mutableStateOf(false) }
+    var lyrics by remember { mutableStateOf<TrackLyrics?>(null) }
+    var lyricsLoading by remember { mutableStateOf(false) }
+    val lyricsListState = rememberLazyListState()
     var favorites by remember { mutableStateOf(TrackStore.loadFavorites(context)) }
     var player by remember { mutableStateOf<MediaController?>(null) }
 
@@ -110,6 +115,26 @@ fun HexarhythmApp() {
             playbackPosition = activePlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L
             playbackDuration = activePlayer?.duration?.takeIf { it > 0L } ?: 0L
             kotlinx.coroutines.delay(400)
+        }
+    }
+
+    LaunchedEffect(selectedTrack?.id) {
+        val track = selectedTrack
+        lyrics = null
+        showLyrics = false
+        if (track != null) {
+            lyricsLoading = true
+            lyrics = runCatching { LyricsRepository.findLyrics(track) }.getOrNull()
+            lyricsLoading = false
+        }
+    }
+
+    val activeLyricIndex = lyrics?.lines?.indexOfLast { it.timestampMs <= playbackPosition }
+        ?.coerceAtLeast(0) ?: 0
+
+    LaunchedEffect(showLyrics, activeLyricIndex) {
+        if (showLyrics && lyrics?.isSynced == true && lyrics?.lines?.isNotEmpty() == true) {
+            lyricsListState.animateScrollToItem(activeLyricIndex)
         }
     }
 
