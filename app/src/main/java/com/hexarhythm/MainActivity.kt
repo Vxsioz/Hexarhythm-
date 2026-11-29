@@ -98,10 +98,10 @@ fun HexarhythmApp() {
     var selectedTrack by remember { mutableStateOf<Track?>(null) }
     var isSearching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
-    var trendingTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
-    var recentlyPlayed by remember { mutableStateOf(TrackStore.loadRecentTracks(context = LocalContext.current)) }
-    var recentSearches by remember { mutableStateOf(TrackStore.loadSearches(LocalContext.current)) }
     val context = LocalContext.current
+    var trendingTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var recentlyPlayed by remember { mutableStateOf(TrackStore.loadRecentTracks(context)) }
+    var recentSearches by remember { mutableStateOf(TrackStore.loadSearches(context)) }
     var crossfadeEnabled by remember { mutableStateOf(context.getSharedPreferences("playback_settings", 0).getBoolean("crossfade_enabled", true)) }
     var crossfadeSeconds by remember { mutableStateOf(context.getSharedPreferences("playback_settings", 0).getInt("crossfade_seconds", 4).coerceIn(2, 12).toFloat()) }
     var isPlaying by remember { mutableStateOf(false) }
