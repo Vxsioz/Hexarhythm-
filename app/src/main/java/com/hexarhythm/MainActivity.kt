@@ -1,6 +1,7 @@
 package com.hexarhythm
 
 import android.os.Bundle
+import android.content.ComponentName
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -43,7 +44,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import androidx.media3.common.MediaItem
-import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 
 private val Ink = Color(0xFF090A0F)
@@ -80,10 +83,19 @@ fun HexarhythmApp() {
     var searchError by remember { mutableStateOf<String?>(null) }
     var isPlaying by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val player = remember { ExoPlayer.Builder(context).build() }
+    var player by remember { mutableStateOf<MediaController?>(null) }
 
-    DisposableEffect(player) {
-        onDispose { player.release() }
+    DisposableEffect(context) {
+        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+        val future = MediaController.Builder(context, token).buildAsync()
+        future.addListener(
+            { player = runCatching { future.get() }.getOrNull() },
+            ContextCompat.getMainExecutor(context)
+        )
+        onDispose {
+            MediaController.releaseFuture(future)
+            player = null
+        }
     }
 
     LaunchedEffect(query, selectedTab) {
@@ -108,10 +120,21 @@ fun HexarhythmApp() {
 
     fun playTrack(track: Track) {
         selectedTrack = track
-        player.setMediaItem(MediaItem.fromUri(track.streamUrl))
-        player.prepare()
-        player.play()
-        isPlaying = true
+        player?.let { controller ->
+            val metadata = androidx.media3.common.MediaMetadata.Builder()
+                .setTitle(track.title)
+                .setArtist(track.artist)
+                .setArtworkUri(track.artworkUrl?.let { android.net.Uri.parse(it) })
+                .build()
+            val item = MediaItem.Builder()
+                .setUri(track.streamUrl)
+                .setMediaMetadata(metadata)
+                .build()
+            controller.setMediaItem(item)
+            controller.prepare()
+            controller.play()
+            isPlaying = true
+        }
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
@@ -257,10 +280,10 @@ fun HexarhythmApp() {
                         fontSize = 22.sp,
                         modifier = Modifier.clickable {
                             if (isPlaying) {
-                                player.pause()
+                                player?.pause()
                                 isPlaying = false
                             } else {
-                                player.play()
+                                player?.play()
                                 isPlaying = true
                             }
                         }.padding(horizontal = 10.dp, vertical = 6.dp)
