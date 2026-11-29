@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -95,6 +97,9 @@ fun HexarhythmApp() {
     var selectedTrack by remember { mutableStateOf<Track?>(null) }
     var isSearching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
+    var trendingTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var recentlyPlayed by remember { mutableStateOf(TrackStore.loadRecentTracks(context = LocalContext.current)) }
+    var recentSearches by remember { mutableStateOf(TrackStore.loadSearches(LocalContext.current)) }
     val context = LocalContext.current
     var crossfadeEnabled by remember { mutableStateOf(context.getSharedPreferences("playback_settings", 0).getBoolean("crossfade_enabled", true)) }
     var crossfadeSeconds by remember { mutableStateOf(context.getSharedPreferences("playback_settings", 0).getInt("crossfade_seconds", 4).coerceIn(2, 12).toFloat()) }
@@ -131,8 +136,7 @@ fun HexarhythmApp() {
             isPlaying = activePlayer?.isPlaying == true
             playbackPosition = activePlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L
             playbackDuration = activePlayer?.duration?.takeIf { it > 0L } ?: 0L
-            queueVersion++
-            kotlinx.coroutines.delay(700)
+            kotlinx.coroutines.delay(900)
         }
     }
 
@@ -155,7 +159,7 @@ fun HexarhythmApp() {
                     streamUrl = streamUrl
                 )
                 isPlaying = controller?.isPlaying == true
-                queueVersion++
+                selectedTrack?.let { TrackStore.addRecent(context, it); recentlyPlayed = TrackStore.loadRecentTracks(context) }
             }
 
             override fun onIsPlayingChanged(isPlayingNow: Boolean) {
@@ -185,6 +189,10 @@ fun HexarhythmApp() {
         }
     }
 
+    LaunchedEffect(Unit) {
+        trendingTracks = runCatching { AudiusRepository.trendingTracks() }.getOrDefault(emptyList())
+    }
+
     LaunchedEffect(query, selectedTab) {
         if (selectedTab == "Search" && query.trim().length >= 2) {
             delay(400)
@@ -192,6 +200,10 @@ fun HexarhythmApp() {
             searchError = null
             try {
                 searchResults = AudiusRepository.searchTracks(query)
+                if (searchResults.isNotEmpty()) {
+                    TrackStore.addSearch(context, query.trim())
+                    recentSearches = TrackStore.loadSearches(context)
+                }
             } catch (error: Exception) {
                 searchResults = emptyList()
                 searchError = error.message ?: "Couldn't load search results."
@@ -216,6 +228,8 @@ fun HexarhythmApp() {
 
     fun playTrack(track: Track) {
         selectedTrack = track
+        TrackStore.addRecent(context, track)
+        recentlyPlayed = TrackStore.loadRecentTracks(context)
         player?.let { controller ->
             controller.setMediaItem(mediaItem(track))
             controller.prepare()
@@ -251,54 +265,47 @@ fun HexarhythmApp() {
             if (!(selectedTrack != null && isPlayerExpanded)) {
             when (selectedTab) {
                 "Search" -> {
-                    Text(
-                        "Find your frequency.",
-                        fontSize = 27.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
-                    )
-                    TextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                        placeholder = { Text("Songs, artists, tracks...", color = Muted) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Panel,
-                            unfocusedContainerColor = Panel,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent
+                    Column(Modifier.weight(1f)) {
+                        Text("Search", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
+                        TextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                            placeholder = { Text("What do you want to listen to?", color = Muted) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(22.dp),
+                            colors = TextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent)
                         )
-                    )
-                    when {
-                        query.trim().length < 2 -> Text(
-                            "Search the Audius music catalog.",
-                            color = Muted,
-                            modifier = Modifier.padding(22.dp)
-                        )
-                        isSearching -> Text("Searching...", color = Muted, modifier = Modifier.padding(22.dp))
-                        searchError != null -> Text(
-                            "Search unavailable: $searchError",
-                            color = Color(0xFFFF8A8A),
-                            modifier = Modifier.padding(22.dp)
-                        )
-                        searchResults.isEmpty() -> Text(
-                            "No tracks found. Try another search.",
-                            color = Muted,
-                            modifier = Modifier.padding(22.dp)
-                        )
-                        else -> LazyColumn(
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
-                        ) {
-                            items(searchResults, key = { it.id }) { track ->
-                                TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) })
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("Trending", "Hip-Hop", "Electronic", "Rock", "Pop", "Lo-fi", "R&B", "Dance").forEach { suggestion ->
+                                AssistChip(onClick = { query = if (suggestion == "Trending") "" else suggestion }, label = { Text(suggestion) })
                             }
                         }
-                    }
-                    if (query.trim().length < 2 || isSearching || searchError != null || searchResults.isEmpty()) {
-                        Spacer(Modifier.weight(1f))
+                        if (query.isBlank()) {
+                            Text("RECENT SEARCHES", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, modifier = Modifier.padding(start = 22.dp, top = 8.dp, bottom = 6.dp))
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                recentSearches.forEach { term ->
+                                    AssistChip(onClick = { query = term }, label = { Text(term, maxLines = 1) })
+                                }
+                            }
+                            Text("TRENDING RIGHT NOW", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, modifier = Modifier.padding(start = 22.dp, top = 14.dp, bottom = 4.dp))
+                            LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
+                                items(trendingTracks, key = { it.id }) { track ->
+                                    TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) })
+                                }
+                            }
+                        } else {
+                            when {
+                                isSearching -> Text("Finding tracks...", color = Muted, modifier = Modifier.padding(22.dp))
+                                searchError != null -> Text("Search unavailable: $searchError", color = Color(0xFFFF8A8A), modifier = Modifier.padding(22.dp))
+                                searchResults.isEmpty() -> Text(if (query.trim().length < 2) "Type at least two characters to search." else "No matching tracks. Try another search.", color = Muted, modifier = Modifier.padding(22.dp))
+                                else -> LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
+                                    items(searchResults, key = { it.id }) { track ->
+                                        TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) })
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -413,37 +420,35 @@ fun HexarhythmApp() {
                     }
                 }
                 else -> {
-                    Column(modifier = Modifier.weight(1f).padding(horizontal = 22.dp)) {
-                        Spacer(Modifier.height(12.dp))
-                        Text("MONDAY MOOD, ANY DAY.", color = Violet, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(10.dp))
-                        Text("Find your\nown rhythm.", fontSize = 38.sp, lineHeight = 43.sp, fontWeight = FontWeight.Black)
-                        Spacer(Modifier.height(20.dp))
-                        Box(
-                            modifier = Modifier.fillMaxWidth().height(185.dp).background(
-                                Brush.linearGradient(listOf(Color(0xFF392B65), Color(0xFF172D3D), Color(0xFF11131C))),
-                                RoundedCornerShape(24.dp)
-                            ).padding(20.dp),
-                            contentAlignment = Alignment.BottomStart
-                        ) {
-                            Column {
-                                Text("A WORLD OF SOUND", color = Color(0xFFBDB0FF), fontSize = 10.sp, letterSpacing = 2.sp)
-                                Text("Discover music\nthat feels like you.", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 18.dp)) {
+                        item {
+                            Text("GOOD MUSIC, ON REPEAT.", color = Violet, fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 22.dp, top = 8.dp))
+                            Text(if (recentlyPlayed.isEmpty()) "Find your\nown rhythm." else "Welcome back.", fontSize = 34.sp, lineHeight = 39.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).background(Panel, RoundedCornerShape(18.dp)).clickable { selectedTab = "Search" }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("⌕", color = Muted, fontSize = 22.sp)
+                                Text("Search songs, artists, albums...", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
                             }
                         }
-                        Spacer(Modifier.height(28.dp))
-                        Text("START EXPLORING", color = Violet, fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(8.dp))
-                        Text("Search songs, artists, and independent releases from the Audius catalog.", color = Muted, fontSize = 14.sp, lineHeight = 21.sp)
-                        Spacer(Modifier.height(18.dp))
-                        Text(
-                            "Explore music  →",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.background(Panel, RoundedCornerShape(14.dp)).clickable { selectedTab = "Search" }.padding(horizontal = 18.dp, vertical = 14.dp)
-                        )
+                        if (recentlyPlayed.isNotEmpty()) {
+                            item {
+                                Text("MADE FOR YOUR ROTATION", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(start = 22.dp, top = 16.dp, bottom = 8.dp))
+                            }
+                            items(recentlyPlayed.take(8), key = { "recent_${it.id}" }) { track ->
+                                TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) })
+                            }
+                        }
+                        item {
+                            Text("TRENDING ON AUDIUS", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(start = 22.dp, top = 18.dp, bottom = 8.dp))
+                        }
+                        items(trendingTracks.take(15), key = { "trend_${it.id}" }) { track ->
+                            TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) })
+                        }
+                        if (trendingTracks.isEmpty()) {
+                            item { Text("Loading trending tracks...", color = Muted, modifier = Modifier.padding(22.dp)) }
+                        }
                     }
                 }
+
             }
 
             }
