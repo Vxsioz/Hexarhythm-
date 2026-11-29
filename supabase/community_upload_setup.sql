@@ -23,24 +23,30 @@ create table if not exists public.community_track_stars (
 alter table public.community_tracks enable row level security;
 alter table public.community_track_stars enable row level security;
 
+drop policy if exists "Anyone can read public community tracks" on public.community_tracks;
 create policy "Anyone can read public community tracks"
 on public.community_tracks for select using (true);
 
+drop policy if exists "Authenticated users can publish their own tracks" on public.community_tracks;
 create policy "Authenticated users can publish their own tracks"
 on public.community_tracks for insert to authenticated
 with check (auth.uid() = uploader_id);
 
+drop policy if exists "Owners can delete their own tracks" on public.community_tracks;
 create policy "Owners can delete their own tracks"
 on public.community_tracks for delete to authenticated
 using (auth.uid() = uploader_id);
 
+drop policy if exists "Anyone can read star rows" on public.community_track_stars;
 create policy "Anyone can read star rows"
 on public.community_track_stars for select using (true);
 
+drop policy if exists "Users can star as themselves" on public.community_track_stars;
 create policy "Users can star as themselves"
 on public.community_track_stars for insert to authenticated
 with check (auth.uid() = user_id);
 
+drop policy if exists "Users can remove their own stars" on public.community_track_stars;
 create policy "Users can remove their own stars"
 on public.community_track_stars for delete to authenticated
 using (auth.uid() = user_id);
@@ -72,14 +78,20 @@ values ('community-audio', 'community-audio', true, 47185920,
   array['audio/mpeg','audio/mp4','audio/aac','audio/wav','audio/ogg','audio/flac','audio/x-flac','audio/webm','application/octet-stream'])
 on conflict (id) do update set public = true, file_size_limit = 47185920;
 
+drop policy if exists "Public can stream community audio" on storage.objects;
 create policy "Public can stream community audio"
 on storage.objects for select
 using (bucket_id = 'community-audio');
 
+drop policy if exists "Authenticated users can upload to their own folder" on storage.objects;
 create policy "Authenticated users can upload to their own folder"
 on storage.objects for insert to authenticated
 with check (bucket_id = 'community-audio' and (storage.foldername(name))[1] = auth.uid()::text);
 
+drop policy if exists "Owners can delete their own community audio" on storage.objects;
 create policy "Owners can delete their own community audio"
 on storage.objects for delete to authenticated
 using (bucket_id = 'community-audio' and (storage.foldername(name))[1] = auth.uid()::text);
+
+grant select, insert, delete on public.community_tracks to anon, authenticated;
+grant select, insert, delete on public.community_track_stars to anon, authenticated;
