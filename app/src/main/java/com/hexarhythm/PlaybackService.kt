@@ -24,6 +24,10 @@ class PlaybackService : MediaSessionService() {
 
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (fading && reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                cancelCrossfade()
+                return
+            }
             if (!fading) {
                 preloadedIndex = -1
                 prepareNextTrack()
