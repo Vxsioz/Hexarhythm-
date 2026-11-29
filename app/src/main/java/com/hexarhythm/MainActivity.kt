@@ -300,6 +300,7 @@ fun HexarhythmApp() {
 
     fun addToQueue(track: Track) {
         player?.addMediaItem(mediaItem(track))
+        queueVersion++
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
@@ -513,6 +514,7 @@ fun HexarhythmApp() {
                                         Text(formatStorageSize(LocalMusicStore.fileSize(track)), color = Muted, fontSize = 10.sp)
                                     }
                                     Text(if (favorites.any { it.id == track.id }) "♥" else "♡", color = if (favorites.any { it.id == track.id }) Violet else Muted, fontSize = 19.sp, modifier = Modifier.clickable { toggleFavorite(track) }.padding(8.dp))
+                                    Text("＋", color = Muted, fontSize = 18.sp, modifier = Modifier.clickable { addToQueue(track) }.padding(8.dp))
                                     Text("▶", color = Violet, modifier = Modifier.clickable { playTrack(track) }.padding(8.dp))
                                     Text("×", color = Muted, fontSize = 20.sp, modifier = Modifier.clickable {
                                         LocalMusicStore.delete(context, track)
