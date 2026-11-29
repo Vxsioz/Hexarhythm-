@@ -224,6 +224,13 @@ fun HexarhythmApp() {
         }.take(10)
     }
 
+    val displayedSearchTracks = remember(query, searchResults, importedTracks) {
+        if (query.isBlank()) emptyList()
+        else (searchResults + importedTracks.filter {
+            it.title.contains(query, ignoreCase = true) || it.artist.contains(query, ignoreCase = true)
+        }).distinctBy { it.id }
+    }
+
     val activeLyricIndex = lyrics?.lines?.indexOfLast { it.timestampMs <= playbackPosition } ?: -1
 
     LaunchedEffect(showLyrics, activeLyricIndex) {
@@ -346,9 +353,9 @@ fun HexarhythmApp() {
                             when {
                                 isSearching -> Text("Finding tracks...", color = Muted, modifier = Modifier.padding(22.dp))
                                 searchError != null -> Text("Search unavailable: $searchError", color = Color(0xFFFF8A8A), modifier = Modifier.padding(22.dp))
-                                searchResults.isEmpty() -> Text(if (query.trim().length < 2) "Type at least two characters to search." else "No matching tracks. Try another search.", color = Muted, modifier = Modifier.padding(22.dp))
+                                displayedSearchTracks.isEmpty() -> Text(if (query.trim().length < 2) "Type at least two characters to search online, or try a local track title." else "No matching tracks. Try another search.", color = Muted, modifier = Modifier.padding(22.dp))
                                 else -> LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
-                                    items(searchResults, key = { it.id }) { track ->
+                                    items(displayedSearchTracks, key = { it.id }) { track ->
                                         TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) })
                                     }
                                 }
@@ -500,7 +507,8 @@ fun HexarhythmApp() {
                                             Text(track.artist + " · On this device", color = Muted, fontSize = 11.sp, maxLines = 1)
                                             Text(formatStorageSize(LocalMusicStore.fileSize(track)), color = Muted, fontSize = 10.sp)
                                         }
-                                        Text("▶", color = Violet, modifier = Modifier.clickable { playTrack(track) }.padding(10.dp))
+                                        Text(if (favorites.any { it.id == track.id }) "♥" else "♡", color = if (favorites.any { it.id == track.id }) Violet else Muted, fontSize = 19.sp, modifier = Modifier.clickable { toggleFavorite(track) }.padding(8.dp))
+                                        Text("▶", color = Violet, modifier = Modifier.clickable { playTrack(track) }.padding(8.dp))
                                         Text("×", color = Muted, fontSize = 20.sp, modifier = Modifier.clickable {
                                             LocalMusicStore.delete(context, track)
                                             importedTracks = LocalMusicStore.load(context)
