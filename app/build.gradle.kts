@@ -4,13 +4,16 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val supabaseUrl = providers.gradleProperty("SUPABASE_URL").orElse("").get()
+val supabaseAnonKey = providers.gradleProperty("SUPABASE_ANON_KEY").orElse("").get()
+
 android {
     namespace = "com.hexarhythm"
     compileSdk = 36
 
     defaultConfig {
-        buildConfigField("String", "SUPABASE_URL", "\"\u0024{project.findProperty("SUPABASE_URL") ?: ""}\"")
-        buildConfigField("String", "SUPABASE_ANON_KEY", "\"\u0024{project.findProperty("SUPABASE_ANON_KEY") ?: ""}\"")
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
         applicationId = "com.hexarhythm"
         minSdk = 26
         targetSdk = 36
