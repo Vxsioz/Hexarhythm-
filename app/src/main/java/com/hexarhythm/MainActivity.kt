@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.core.content.ContextCompat
@@ -120,6 +121,36 @@ fun HexarhythmApp() {
         }
     }
 
+    DisposableEffect(player, searchResults, favorites) {
+        val controller = player
+        val listener = object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (mediaItem == null) return
+                val streamUrl = mediaItem.localConfiguration?.uri?.toString().orEmpty()
+                val knownTrack = (searchResults + favorites).firstOrNull {
+                    it.id == mediaItem.mediaId || it.streamUrl == streamUrl
+                }
+                selectedTrack = knownTrack ?: Track(
+                    id = mediaItem.mediaId,
+                    title = mediaItem.mediaMetadata.title?.toString()?.ifBlank { "Unknown track" } ?: "Unknown track",
+                    artist = mediaItem.mediaMetadata.artist?.toString()?.ifBlank { "Unknown artist" } ?: "Unknown artist",
+                    genre = "",
+                    artworkUrl = mediaItem.mediaMetadata.artworkUri?.toString(),
+                    durationSeconds = 0,
+                    streamUrl = streamUrl
+                )
+                isPlaying = controller?.isPlaying == true
+                queueVersion++
+            }
+
+            override fun onIsPlayingChanged(isPlayingNow: Boolean) {
+                isPlaying = isPlayingNow
+            }
+        }
+        controller?.addListener(listener)
+        onDispose { controller?.removeListener(listener) }
+    }
+
     LaunchedEffect(selectedTrack?.id) {
         val track = selectedTrack
         lyrics = null
@@ -166,7 +197,7 @@ fun HexarhythmApp() {
             .setArtist(track.artist)
             .setArtworkUri(track.artworkUrl?.let { android.net.Uri.parse(it) })
             .build()
-        return MediaItem.Builder().setUri(track.streamUrl).setMediaMetadata(metadata).build()
+        return MediaItem.Builder().setMediaId(track.id).setUri(track.streamUrl).setMediaMetadata(metadata).build()
     }
 
     fun playTrack(track: Track) {
