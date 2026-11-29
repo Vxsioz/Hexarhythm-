@@ -318,7 +318,51 @@ fun HexarhythmApp() {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Text("NOW PLAYING", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    if (showLyrics) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("BACK TO PLAYER", color = Violet, fontSize = 11.sp, modifier = Modifier.clickable { showLyrics = false }.padding(10.dp))
+                            Spacer(Modifier.weight(1f))
+                            Text("LYRICS", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp)
+                        }
+                        Text(track.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(track.artist, color = Muted, fontSize = 13.sp)
+                        when {
+                            lyricsLoading -> Text("Finding lyrics...", color = Muted, modifier = Modifier.padding(24.dp))
+                            lyrics == null -> Text("Lyrics are not available for this track yet.", color = Muted, modifier = Modifier.padding(24.dp))
+                            else -> {
+                                if (!lyrics!!.isSynced) {
+                                    Text("UNSYNCED LYRICS", color = Violet, fontSize = 10.sp, modifier = Modifier.padding(8.dp))
+                                }
+                                LazyColumn(state = lyricsListState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 24.dp)) {
+                                    items(lyrics!!.lines.size) { index ->
+                                        val line = lyrics!!.lines[index]
+                                        val active = lyrics!!.isSynced && index == activeLyricIndex
+                                        Text(
+                                            line.text,
+                                            color = if (active) Color.White else Muted,
+                                            fontSize = if (active) 23.sp else 18.sp,
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                            lineHeight = if (active) 31.sp else 27.sp,
+                                            modifier = Modifier.fillMaxWidth().clickable {
+                                                if (lyrics!!.isSynced) {
+                                                    player?.seekTo(line.timestampMs)
+                                                    playbackPosition = line.timestampMs
+                                                }
+                                            }.padding(vertical = 10.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                            Text("PREV", color = Color.White, fontSize = 12.sp, modifier = Modifier.clickable { player?.seekToPreviousMediaItem() }.padding(12.dp))
+                            Text(if (isPlaying) "PAUSE" else "PLAY", color = Violet, fontSize = 12.sp, modifier = Modifier.clickable {
+                                if (isPlaying) player?.pause() else player?.play()
+                                isPlaying = !isPlaying
+                            }.padding(12.dp))
+                            Text("NEXT", color = Color.White, fontSize = 12.sp, modifier = Modifier.clickable { player?.seekToNextMediaItem() }.padding(12.dp))
+                        }
+                    } else {
                     Spacer(Modifier.height(24.dp))
                     if (track.artworkUrl != null) {
                         AsyncImage(
@@ -372,8 +416,18 @@ fun HexarhythmApp() {
                         }.padding(14.dp))
                     }
                     Spacer(Modifier.height(12.dp))
+                    Text(
+                        "LYRICS",
+                        color = Violet,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.background(Panel, RoundedCornerShape(18.dp))
+                            .clickable { showLyrics = true }
+                            .padding(horizontal = 24.dp, vertical = 12.dp)
+                    )
+                    }
                     Text("MINIMIZE PLAYER", color = Muted, fontSize = 10.sp, letterSpacing = 1.5.sp,
-                        modifier = Modifier.clickable { isPlayerExpanded = false }.padding(12.dp))
+                        modifier = Modifier.clickable { isPlayerExpanded = false; showLyrics = false }.padding(12.dp))
                 }
             }
 
