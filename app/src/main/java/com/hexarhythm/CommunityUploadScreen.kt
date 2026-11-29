@@ -1,0 +1,251 @@
+package com.hexarhythm
+
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private val UploadViolet = Color(0xFF9D6BFF)
+private val UploadPanel = Color(0xFF121216)
+private val UploadMuted = Color(0xFF9C9CAB)
+
+@Composable
+fun CommunityUploadScreen(
+    onPlay: (Track) -> Unit,
+    onFavorite: (Track) -> Unit,
+    isFavorite: (Track) -> Boolean
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var feed by remember { mutableStateOf<List<CommunityTrack>>(emptyList()) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf("") }
+    var artist by remember { mutableStateOf("") }
+    var selectedUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedDuration by remember { mutableStateOf(0) }
+    var selectedSize by remember { mutableStateOf(0L) }
+    var selectedMime by remember { mutableStateOf("audio/mpeg") }
+    var createAccount by remember { mutableStateOf(false) }
+    var rightsConfirmed by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var refresh by remember { mutableStateOf(0) }
+    var starred by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val signedIn = CommunityUploadRepository.currentUserId(context) != null
+
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val details = withContext(Dispatchers.IO) {
+                    val retriever = MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(context, uri)
+                        val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                        val size = CommunityUploadRepository.fileSize(context, uri)
+                        Triple(duration, size, context.contentResolver.getType(uri) ?: "application/octet-stream")
+                    } finally {
+                        retriever.release()
+                    }
+                }
+                selectedUri = uri
+                selectedDuration = (details.first / 1000L).toInt()
+                selectedSize = details.second
+                selectedMime = details.third
+                error = when {
+                    selectedDuration <= 0 -> "Could not read the audio duration."
+                    selectedDuration > 600 -> "This track is longer than 10 minutes."
+                    selectedSize > 45L * 1024L * 1024L -> "Maximum upload size is 45 MB."
+                    else -> null
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(refresh) {
+        if (CommunityUploadRepository.isConfigured) {
+            busy = true
+            runCatching { CommunityUploadRepository.loadFeed(context) }
+                .onSuccess { feed = it; error = null }
+                .onFailure { error = it.message ?: "Could not load community uploads." }
+            busy = false
+        }
+    }
+
+    fun refreshFeed() { refresh++ }
+    fun uploadTrack() {
+        val uri = selectedUri ?: return
+        if (!rightsConfirmed) { error = "Confirm that you own this music or have permission to share it."; return }
+        if (title.isBlank() || artist.isBlank()) { error = "Add a title and artist first."; return }
+        if (selectedDuration !in 1..600) { error = "Uploads must be 10 minutes or shorter."; return }
+        if (selectedSize <= 0L || selectedSize > 45L * 1024L * 1024L) { error = "The file must be under 45 MB."; return }
+        scope.launch {
+            busy = true
+            error = null
+            runCatching {
+                CommunityUploadRepository.upload(context, uri, title, artist, selectedDuration, selectedSize, selectedMime)
+            }.onSuccess {
+                message = "Your track is now public."
+                title = ""; artist = ""; selectedUri = null; selectedDuration = 0; selectedSize = 0L; rightsConfirmed = false
+                refreshFeed()
+            }.onFailure { error = it.message ?: "Upload failed." }
+            busy = false
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text("Upload", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("Share music with the Hexarhythm community.", color = UploadMuted, fontSize = 13.sp)
+        }
+        if (!CommunityUploadRepository.isConfigured) {
+            item {
+                Column(Modifier.fillMaxWidth().background(UploadPanel, RoundedCornerShape(18.dp)).padding(16.dp)) {
+                    Text("Connect your Supabase project", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Text("The Upload page is ready, but public uploads need your Supabase project URL and anon key configured in the build. The SQL setup is included in the repository.", color = UploadMuted, fontSize = 12.sp, lineHeight = 18.sp)
+                }
+            }
+        } else if (!signedIn) {
+            item {
+                Column(Modifier.fillMaxWidth().background(UploadPanel, RoundedCornerShape(18.dp)).padding(16.dp)) {
+                    Text(if (createAccount) "Create your account" else "Sign in to Hexarhythm", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(email, { email = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Email") }, singleLine = true)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(password, { password = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true)
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        enabled = !busy && email.contains("@") && password.length >= 6,
+                        onClick = {
+                            scope.launch {
+                                busy = true; error = null; message = null
+                                runCatching { CommunityUploadRepository.signIn(context, email, password, createAccount) }
+                                    .onSuccess { message = if (createAccount) "Account created. Welcome!" else "Signed in."; refreshFeed() }
+                                    .onFailure { error = it.message ?: "Authentication failed." }
+                                busy = false
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = UploadViolet, contentColor = Color.Black)
+                    ) { Text(if (busy) "PLEASE WAIT..." else if (createAccount) "CREATE ACCOUNT" else "SIGN IN", fontWeight = FontWeight.Bold) }
+                    TextButton(onClick = { createAccount = !createAccount }) {
+                        Text(if (createAccount) "Already have an account? Sign in" else "New here? Create an account", color = UploadViolet)
+                    }
+                }
+            }
+        } else {
+            item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Signed in", color = UploadViolet, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { CommunityUploadRepository.signOut(context); refreshFeed() }) { Text("SIGN OUT", color = UploadMuted) }
+                }
+                Column(Modifier.fillMaxWidth().background(UploadPanel, RoundedCornerShape(18.dp)).padding(16.dp)) {
+                    Text("Share a track", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Track title") }, singleLine = true)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(artist, { artist = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Artist name") }, singleLine = true)
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.CloudUpload, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(selectedUri?.let { "Audio selected · ${selectedDuration / 60}:${(selectedDuration % 60).toString().padStart(2, '0')}" } ?: "Choose audio file")
+                    }
+                    Text("Maximum duration: 10:00 · Maximum file size: 45 MB", color = UploadMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = rightsConfirmed, onCheckedChange = { rightsConfirmed = it })
+                        Text("I own this music or have permission to distribute it publicly.", color = UploadMuted, fontSize = 11.sp)
+                    }
+                    Button(onClick = ::uploadTrack, enabled = !busy && selectedUri != null && rightsConfirmed && title.isNotBlank() && artist.isNotBlank() && error == null, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = UploadViolet, contentColor = Color.Black)) {
+                        Text(if (busy) "UPLOADING..." else "PUBLISH TRACK", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        if (message != null) item { Text(message!!, color = UploadViolet, fontSize = 12.sp) }
+        if (error != null) item { Text(error!!, color = Color(0xFFFF8A8A), fontSize = 12.sp) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Community uploads", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(onClick = ::refreshFeed) { Text("REFRESH", color = UploadViolet) }
+            }
+            Text("★ Stars are community ratings. ♥ Hearts are your personal favorites.", color = UploadMuted, fontSize = 11.sp)
+        }
+        if (busy && feed.isEmpty()) item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = UploadViolet) }
+        if (feed.isEmpty() && !busy && CommunityUploadRepository.isConfigured) item {
+            Text("No public uploads yet. Be the first to share a track.", color = UploadMuted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp))
+        }
+        items(feed, key = { it.id }) { item ->
+            val track = Track(
+                id = "community:${item.id}",
+                title = item.title,
+                artist = item.artist,
+                genre = "Community upload",
+                artworkUrl = null,
+                durationSeconds = item.durationSeconds,
+                streamUrl = item.streamUrl,
+                source = "Hexarhythm Community"
+            )
+            Row(Modifier.fillMaxWidth().background(UploadPanel, RoundedCornerShape(16.dp)).clickable { onPlay(track) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(48.dp).background(Brush.linearGradient(listOf(Color(0xFF56348B), Color(0xFF171020))), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.MusicNote, null, tint = Color.White)
+                }
+                Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp)) {
+                    Text(item.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(item.artist + " · ${item.durationSeconds / 60}:${(item.durationSeconds % 60).toString().padStart(2, '0')}", color = UploadMuted, fontSize = 11.sp, maxLines = 1)
+                }
+                IconButton(onClick = { onFavorite(track) }) {
+                    Icon(if (isFavorite(track)) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, tint = if (isFavorite(track)) UploadViolet else UploadMuted)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(
+                        enabled = signedIn && !busy,
+                        onClick = {
+                            val willStar = item.id !in starred
+                            scope.launch {
+                                runCatching { CommunityUploadRepository.setStar(context, item.id, willStar) }
+                                    .onSuccess { starred = if (willStar) starred + item.id else starred - item.id; refreshFeed() }
+                                    .onFailure { error = it.message ?: "Could not update star." }
+                            }
+                        }
+                    ) {
+                        Icon(Icons.Rounded.Star, null, tint = if (item.id in starred) UploadViolet else UploadMuted)
+                    }
+                    Text(item.starCount.toString(), color = UploadMuted, fontSize = 10.sp)
+                }
+            }
+        }
+        item { Spacer(Modifier.height(8.dp)) }
+    }
+}
