@@ -10,6 +10,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.graphics.graphicsLayer
@@ -47,6 +53,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -151,6 +158,12 @@ fun HexarhythmApp() {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     var menuTrack by remember { mutableStateOf<Track?>(null) }
+    var playlists by remember { mutableStateOf(TrackStore.loadPlaylists(context)) }
+    var libraryView by remember { mutableStateOf<String?>(null) }
+    var showCreatePlaylist by remember { mutableStateOf(false) }
+    var newPlaylistName by remember { mutableStateOf("") }
+    var playlistPickerTarget by remember { mutableStateOf<Track?>(null) }
+    var deletePlaylistId by remember { mutableStateOf<String?>(null) }
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     val artworkWidth = minOf(screenWidth * 0.82f, screenHeight * 0.34f, 380.dp)
@@ -380,6 +393,20 @@ fun HexarhythmApp() {
         android.widget.Toast.makeText(context, "Playing next", android.widget.Toast.LENGTH_SHORT).show()
     }
 
+    fun savePlaylists(updated: List<Playlist>) {
+        playlists = updated
+        TrackStore.savePlaylists(context, updated)
+    }
+
+    fun addToPlaylist(playlist: Playlist, track: Track) {
+        if (playlist.tracks.any { it.id == track.id }) {
+            android.widget.Toast.makeText(context, "Already in ${playlist.name}", android.widget.Toast.LENGTH_SHORT).show()
+        } else {
+            savePlaylists(playlists.map { if (it.id == playlist.id) it.copy(tracks = it.tracks + track) else it })
+            android.widget.Toast.makeText(context, "Added to ${playlist.name}", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun toggleShuffle() {
         val next = !shuffleEnabled
         player?.shuffleModeEnabled = next
@@ -604,113 +631,124 @@ fun HexarhythmApp() {
                         }
                     }
                 }
-                "Settings" -> {
-                    Column(Modifier.weight(1f).padding(horizontal = 22.dp, vertical = 18.dp)) {
-                        Text("Settings", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                        Text("Tune your listening experience.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp, bottom = 24.dp))
-                        Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Automatic crossfade", fontWeight = FontWeight.SemiBold)
-                                Text("Blend into the next queued track.", color = Muted, fontSize = 12.sp)
-                            }
-                            androidx.compose.material3.Switch(
-                                checked = crossfadeEnabled,
-                                onCheckedChange = {
-                                    crossfadeEnabled = it
-                                    context.getSharedPreferences("playback_settings", 0).edit().putBoolean("crossfade_enabled", it).apply()
-                                }
-                            )
-                        }
-                        Spacer(Modifier.height(22.dp))
-                        Text("CROSSFADE DURATION", color = Violet, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
-                        Text("${crossfadeSeconds.toInt()} seconds", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-                        Slider(
-                            value = crossfadeSeconds,
-                            onValueChange = { crossfadeSeconds = it },
-                            onValueChangeFinished = {
-                                context.getSharedPreferences("playback_settings", 0).edit().putInt("crossfade_seconds", crossfadeSeconds.toInt()).apply()
-                            },
-                            valueRange = 2f..12f,
-                            steps = 9,
-                            enabled = crossfadeEnabled
-                        )
-                        Text("Crossfade starts near the end of a track when another track is queued and ready.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
-                        Spacer(Modifier.height(26.dp))
-                        Text("AUDIO PLAYBACK", color = Violet, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(10.dp))
-                        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(16.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Streaming quality", fontWeight = FontWeight.SemiBold)
-                                    Text("Best quality supplied by the music source", color = Muted, fontSize = 12.sp)
-                                }
-                                Text("AUTO", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            Text("Hexarhythm does not compress or re-encode streams. Available quality depends on the original upload and Audius stream. Your Bluetooth device and Android audio settings also affect the final output.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
-                        }
-                    }
-                }
                 "Library" -> {
+                    val view = libraryView
+                    val playlist = view?.takeIf { it.startsWith("playlist:") }?.let { v -> playlists.firstOrNull { it.id == v.removePrefix("playlist:") } }
+                    val showingDetail = view == "recent" || view == "favorites" || view == "imported" || playlist != null
+                    BackHandler(enabled = showingDetail) { libraryView = null }
                     Column(Modifier.weight(1f)) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Your library", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.weight(1f))
-                            TextButton(onClick = { importLauncher.launch(arrayOf("audio/*")) }) {
-                                Text("+ IMPORT", color = Violet, fontWeight = FontWeight.Bold)
+                        if (!showingDetail) {
+                            Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 16.dp, top = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Your library", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Row(
+                                    Modifier.clip(RoundedCornerShape(20.dp)).background(Violet).clickable { showCreatePlaylist = true }.padding(horizontal = 14.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Rounded.Add, null, tint = Ink, modifier = Modifier.size(18.dp))
+                                    Text("Create playlist", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+                                }
                             }
-                        }
-                        if (importError != null) {
-                            Text(importError ?: "", color = Color(0xFFFF8A8A), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp))
-                        }
-                        LazyColumn(
-                            Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)
-                        ) {
-                            item {
-                                Text("IMPORTED MUSIC  ·  ${importedTracks.size}", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(horizontal = 2.dp, vertical = 8.dp))
+                            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
+                                item {
+                                    LibraryRow(Icons.Rounded.History, "Recently played", "${recentlyPlayed.size} tracks") { libraryView = "recent" }
+                                    LibraryRow(Icons.Rounded.LibraryMusic, "Imported music", "${importedTracks.size} tracks · ${formatStorageSize(importedTracks.sumOf { LocalMusicStore.fileSize(it) })}") { libraryView = "imported" }
+                                    LibraryRow(Icons.Rounded.Favorite, "Favorite tracks", "${favorites.size} tracks") { libraryView = "favorites" }
+                                    Text("PLAYLISTS", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(start = 2.dp, top = 22.dp, bottom = 6.dp))
+                                    if (playlists.isEmpty()) {
+                                        Text("No playlists yet. Tap Create playlist, then long-press any track and choose Add to playlist.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(vertical = 6.dp))
+                                    }
+                                }
+                                items(playlists, key = { "playlist_${it.id}" }) { pl ->
+                                    LibraryRow(Icons.Rounded.QueueMusic, pl.name, "${pl.tracks.size} tracks") { libraryView = "playlist:${pl.id}" }
+                                }
+                            }
+                        } else {
+                            val detailTracks: List<Track> = when {
+                                view == "recent" -> recentlyPlayed
+                                view == "favorites" -> favorites
+                                view == "imported" -> importedTracks
+                                else -> playlist?.tracks ?: emptyList()
+                            }
+                            val detailTitle = when {
+                                view == "recent" -> "Recently played"
+                                view == "favorites" -> "Favorite tracks"
+                                view == "imported" -> "Imported music"
+                                else -> playlist?.name ?: ""
+                            }
+                            Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                IconBtn(Icons.AutoMirrored.Rounded.ArrowBack, "Back", boxSize = 48.dp) { libraryView = null }
+                                Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                                    Text(detailTitle, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text("${detailTracks.size} tracks", color = Muted, fontSize = 12.sp)
+                                }
+                                if (view == "imported") {
+                                    TextButton(onClick = { importLauncher.launch(arrayOf("audio/*")) }) {
+                                        Text("+ IMPORT", color = Violet, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                if (playlist != null) {
+                                    IconBtn(Icons.Rounded.Delete, "Delete playlist", tint = Muted) { deletePlaylistId = playlist.id }
+                                }
+                            }
+                            if (importError != null && view == "imported") {
+                                Text(importError ?: "", color = Color(0xFFFF8A8A), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp))
+                            }
+                            if (detailTracks.isNotEmpty()) {
+                                Row(
+                                    Modifier.padding(horizontal = 22.dp, vertical = 10.dp).clip(RoundedCornerShape(22.dp)).background(Violet)
+                                        .clickable { playTrack(detailTracks.first(), detailTracks) }.padding(horizontal = 18.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, null, tint = Ink, modifier = Modifier.size(20.dp))
+                                    Text("PLAY ALL", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(start = 6.dp))
+                                }
+                            }
+                            if (view == "imported" && detailTracks.isEmpty()) {
+                                Text("Import audio files to keep a private copy inside Hexarhythm. You can delete the original files afterward.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(22.dp))
+                            } else if (detailTracks.isEmpty()) {
                                 Text(
-                                    "USING ${formatStorageSize(importedTracks.sumOf { LocalMusicStore.fileSize(it) })} OF APP STORAGE",
-                                    color = Muted,
-                                    fontSize = 10.sp,
-                                    letterSpacing = 0.8.sp,
-                                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+                                    when (view) {
+                                        "recent" -> "Songs you play will show up here."
+                                        "favorites" -> "Tap the heart on any track and it will be saved here."
+                                        else -> "This playlist is empty. Long-press a track and choose Add to playlist."
+                                    },
+                                    color = Muted, modifier = Modifier.padding(22.dp)
                                 )
-                                if (importedTracks.isEmpty()) {
-                                    Text("Import audio files to keep a private copy inside Hexarhythm. You can delete the original files afterward.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
-                                }
                             }
-                            items(importedTracks, key = { "imported_${it.id}" }) { track ->
-                                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(48.dp).background(Panel, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                                        Text("♫", color = Violet, fontSize = 22.sp)
-                                    }
-                                    Column(Modifier.weight(1f).padding(start = 12.dp).clickable { playTrack(track, importedTracks) }) {
-                                        Text(track.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
-                                        Text(track.artist + " · On this device", color = Muted, fontSize = 11.sp, maxLines = 1)
-                                        Text(formatStorageSize(LocalMusicStore.fileSize(track)), color = Muted, fontSize = 10.sp)
-                                    }
-                                    IconBtn(if (favorites.any { it.id == track.id }) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorite", tint = if (favorites.any { it.id == track.id }) Violet else Muted, iconSize = 22.dp, boxSize = 40.dp) { toggleFavorite(track) }
-                                    IconBtn(Icons.Rounded.PlaylistAdd, "Add to queue", tint = Muted, iconSize = 24.dp, boxSize = 40.dp) { addToQueue(track) }
-                                    IconBtn(Icons.Rounded.PlayArrow, "Play", tint = Violet, iconSize = 24.dp, boxSize = 40.dp) { playTrack(track, importedTracks) }
-                                    Text("×", color = Muted, fontSize = 20.sp, modifier = Modifier.clickable {
-                                        LocalMusicStore.delete(context, track)
-                                        importedTracks = LocalMusicStore.load(context)
-                                        if (selectedTrack?.id == track.id) {
-                                            player?.stop()
-                                            selectedTrack = null
+                            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
+                                itemsIndexed(detailTracks, key = { index, t -> "detail_${index}_${t.id}" }) { _, track ->
+                                    when {
+                                        view == "imported" -> Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Box(Modifier.size(48.dp).background(Panel, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                                                Icon(Icons.Rounded.MusicNote, null, tint = Violet)
+                                            }
+                                            Column(Modifier.weight(1f).padding(start = 12.dp).clickable { playTrack(track, importedTracks) }) {
+                                                Text(track.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
+                                                Text(track.artist + " · On this device", color = Muted, fontSize = 11.sp, maxLines = 1)
+                                                Text(formatStorageSize(LocalMusicStore.fileSize(track)), color = Muted, fontSize = 10.sp)
+                                            }
+                                            IconBtn(if (favorites.any { it.id == track.id }) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorite", tint = if (favorites.any { it.id == track.id }) Violet else Muted, iconSize = 22.dp, boxSize = 40.dp) { toggleFavorite(track) }
+                                            IconBtn(Icons.Rounded.PlaylistAdd, "Add to queue", tint = Muted, iconSize = 24.dp, boxSize = 40.dp) { addToQueue(track) }
+                                            IconBtn(Icons.Rounded.Close, "Delete import", tint = Muted, iconSize = 20.dp, boxSize = 40.dp) {
+                                                LocalMusicStore.delete(context, track)
+                                                importedTracks = LocalMusicStore.load(context)
+                                                if (selectedTrack?.id == track.id) {
+                                                    player?.stop()
+                                                    selectedTrack = null
+                                                }
+                                            }
                                         }
-                                    }.padding(8.dp))
+                                        playlist != null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Box(Modifier.weight(1f)) {
+                                                TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track, detailTracks) }, { toggleFavorite(track) }, { addToQueue(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
+                                            }
+                                            IconBtn(Icons.Rounded.Close, "Remove from playlist", tint = Muted, iconSize = 20.dp, boxSize = 36.dp) {
+                                                savePlaylists(playlists.map { pl -> if (pl.id == playlist.id) pl.copy(tracks = pl.tracks.filterNot { it.id == track.id }) else pl })
+                                            }
+                                        }
+                                        else -> TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track, detailTracks) }, { toggleFavorite(track) }, { addToQueue(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
+                                    }
                                 }
-                            }
-                            item {
-                                Text("FAVORITE TRACKS  ·  " + favorites.size, color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(horizontal = 2.dp, vertical = 12.dp))
-                                if (favorites.isEmpty()) {
-                                    Text("Save tracks with the heart icon and they will stay here.", color = Muted, modifier = Modifier.padding(vertical = 8.dp))
-                                }
-                            }
-                            items(favorites, key = { "favorite_${it.id}" }) { track ->
-                                TrackRow(track, true, { playTrack(track, favorites) }, { toggleFavorite(track) }, { addToQueue(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
                             }
                         }
                     }
@@ -861,8 +899,16 @@ fun HexarhythmApp() {
                                 ) { Text("♫", fontSize = 82.sp, color = Color.White) }
                             }
                             Spacer(Modifier.height(20.dp))
-                            Text(track.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            Text(track.artist, color = Muted, fontSize = 15.sp, maxLines = 1)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(track.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text(track.artist, color = Muted, fontSize = 15.sp, maxLines = 1)
+                                }
+                                FavoriteGlowButton(favorites.any { it.id == track.id }) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    toggleFavorite(track)
+                                }
+                            }
                             Spacer(Modifier.height(12.dp))
                             Slider(
                                 value = if (playbackDuration > 0L) playbackPosition.coerceAtMost(playbackDuration).toFloat() else 0f,
@@ -955,6 +1001,89 @@ fun HexarhythmApp() {
                 )
             }
 
+            if (showCreatePlaylist) {
+                AlertDialog(
+                    onDismissRequest = { showCreatePlaylist = false; newPlaylistName = "" },
+                    title = { Text("Create playlist") },
+                    text = {
+                        TextField(
+                            value = newPlaylistName,
+                            onValueChange = { newPlaylistName = it.take(40) },
+                            singleLine = true,
+                            placeholder = { Text("Playlist name", color = Muted) },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = TextFieldDefaults.colors(focusedContainerColor = Ink, unfocusedContainerColor = Ink, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent)
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val name = newPlaylistName.trim()
+                            if (name.isNotEmpty()) {
+                                val created = Playlist(System.currentTimeMillis().toString(), name, listOfNotNull(playlistPickerTarget))
+                                savePlaylists(playlists + created)
+                                android.widget.Toast.makeText(context, "Created $name", android.widget.Toast.LENGTH_SHORT).show()
+                                playlistPickerTarget = null
+                            }
+                            showCreatePlaylist = false
+                            newPlaylistName = ""
+                        }) { Text("Create", color = Violet) }
+                    },
+                    dismissButton = { TextButton(onClick = { showCreatePlaylist = false; newPlaylistName = "" }) { Text("Cancel", color = Muted) } },
+                    containerColor = Panel
+                )
+            }
+
+            deletePlaylistId?.let { id ->
+                val target = playlists.firstOrNull { it.id == id }
+                AlertDialog(
+                    onDismissRequest = { deletePlaylistId = null },
+                    title = { Text("Delete playlist?") },
+                    text = { Text("\"${target?.name.orEmpty()}\" will be removed. Your tracks are not deleted.", color = Muted) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            savePlaylists(playlists.filterNot { it.id == id })
+                            deletePlaylistId = null
+                            libraryView = null
+                        }) { Text("Delete", color = Violet) }
+                    },
+                    dismissButton = { TextButton(onClick = { deletePlaylistId = null }) { Text("Cancel", color = Muted) } },
+                    containerColor = Panel
+                )
+            }
+
+            playlistPickerTarget?.let { target ->
+                if (!showCreatePlaylist) {
+                    ModalBottomSheet(
+                        onDismissRequest = { playlistPickerTarget = null },
+                        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                        containerColor = Panel
+                    ) {
+                        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
+                            Text("Add to playlist", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
+                            Row(
+                                Modifier.fillMaxWidth().clickable { showCreatePlaylist = true }.padding(horizontal = 20.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.Add, null, tint = Violet)
+                                Text("New playlist", color = Violet, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 14.dp))
+                            }
+                            playlists.forEach { pl ->
+                                Row(
+                                    Modifier.fillMaxWidth().clickable { addToPlaylist(pl, target); playlistPickerTarget = null }.padding(horizontal = 20.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Rounded.QueueMusic, null, tint = Muted)
+                                    Column(Modifier.padding(start = 14.dp)) {
+                                        Text(pl.name, maxLines = 1)
+                                        Text("${pl.tracks.size} tracks", color = Muted, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             menuTrack?.let { track ->
                 ModalBottomSheet(
                     onDismissRequest = { menuTrack = null },
@@ -977,6 +1106,7 @@ fun HexarhythmApp() {
                         listOf(
                             "Add to queue" to { addToQueue(track) },
                             "Play next" to { playNext(track) },
+                            "Add to playlist" to { playlistPickerTarget = track },
                             (if (isFav) "Remove from favorites" else "Add to favorites") to { toggleFavorite(track) }
                         ).forEach { (label, action) ->
                             Text(
@@ -1038,7 +1168,7 @@ fun HexarhythmApp() {
                 contentColor = Violet,
                 tonalElevation = 0.dp
             ) {
-                listOf("Home", "Search", "Queue", "Library", "Settings").forEach { tab ->
+                listOf("Home", "Search", "Queue", "Library").forEach { tab ->
                     val selected = selectedTab == tab
                     NavigationBarItem(
                         selected = selected,
@@ -1154,5 +1284,51 @@ private fun IconBtn(
 ) {
     Box(modifier.size(boxSize).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(iconSize))
+    }
+}
+
+
+@Composable
+private fun LibraryRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(16.dp)).background(Panel).clickable(onClick = onClick).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(46.dp).background(Brush.linearGradient(listOf(Color(0xFF3A1F7A), Color(0xFF12081F))), RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center
+        ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1)
+            Text(subtitle, color = Muted, fontSize = 12.sp, maxLines = 1)
+        }
+        Icon(Icons.Rounded.ChevronRight, null, tint = Muted)
+    }
+}
+
+@Composable
+private fun FavoriteGlowButton(active: Boolean, onClick: () -> Unit) {
+    val glow by animateFloatAsState(if (active) 1f else 0f, tween(400), label = "heartGlow")
+    val scale by animateFloatAsState(if (active) 1.15f else 1f, spring(dampingRatio = Spring.DampingRatioHighBouncy), label = "heartScale")
+    Box(
+        Modifier.size(56.dp)
+            .drawBehind {
+                if (glow > 0f) {
+                    drawCircle(
+                        Brush.radialGradient(listOf(Violet.copy(alpha = 0.6f * glow), Color.Transparent)),
+                        radius = size.minDimension * 0.95f
+                    )
+                }
+            }
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            if (active) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            contentDescription = if (active) "Remove from favorites" else "Add to favorites",
+            tint = if (active) Violet else Color.White,
+            modifier = Modifier.size(30.dp).graphicsLayer { scaleX = scale; scaleY = scale }
+        )
     }
 }

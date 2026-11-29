@@ -4,6 +4,8 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
+data class Playlist(val id: String, val name: String, val tracks: List<Track>)
+
 object TrackStore {
     private const val PREFS = "hexarhythm_library"
     private const val FAVORITES = "favorite_tracks"
@@ -43,7 +45,7 @@ object TrackStore {
     }
 
     fun addRecent(context: Context, track: Track) {
-        val tracks = (listOf(track) + loadRecentTracks(context).filterNot { it.id == track.id }).take(20)
+        val tracks = (listOf(track) + loadRecentTracks(context).filterNot { it.id == track.id }).take(50)
         val array = JSONArray()
         tracks.forEach { item ->
             array.put(JSONObject().apply {
@@ -85,5 +87,53 @@ object TrackStore {
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(FAVORITES, array.toString()).apply()
+    }
+
+    private const val PLAYLISTS = "playlists"
+
+    private fun trackToJson(track: Track) = JSONObject().apply {
+        put("id", track.id); put("title", track.title); put("artist", track.artist)
+        put("genre", track.genre); put("artworkUrl", track.artworkUrl ?: "")
+        put("durationSeconds", track.durationSeconds); put("streamUrl", track.streamUrl)
+    }
+
+    private fun trackFromJson(item: JSONObject) = Track(
+        id = item.optString("id"),
+        title = item.optString("title"),
+        artist = item.optString("artist"),
+        genre = item.optString("genre"),
+        artworkUrl = item.optString("artworkUrl").takeIf { it.isNotBlank() },
+        durationSeconds = item.optInt("durationSeconds"),
+        streamUrl = item.optString("streamUrl")
+    )
+
+    fun loadPlaylists(context: Context): List<Playlist> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PLAYLISTS, "[]") ?: "[]"
+        val array = runCatching { JSONArray(raw) }.getOrElse { JSONArray() }
+        return buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val tracks = item.optJSONArray("tracks") ?: JSONArray()
+                add(
+                    Playlist(
+                        id = item.optString("id"),
+                        name = item.optString("name"),
+                        tracks = (0 until tracks.length()).mapNotNull { tracks.optJSONObject(it)?.let(::trackFromJson) }
+                    )
+                )
+            }
+        }
+    }
+
+    fun savePlaylists(context: Context, playlists: List<Playlist>) {
+        val array = JSONArray()
+        playlists.forEach { playlist ->
+            array.put(JSONObject().apply {
+                put("id", playlist.id)
+                put("name", playlist.name)
+                put("tracks", JSONArray().also { list -> playlist.tracks.forEach { list.put(trackToJson(it)) } })
+            })
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PLAYLISTS, array.toString()).apply()
     }
 }
