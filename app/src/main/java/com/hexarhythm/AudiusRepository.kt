@@ -83,7 +83,7 @@ object AudiusRepository {
                     val item = data.optJSONObject(index) ?: continue
                     val id = item.opt("id")?.toString()?.takeIf { it.isNotBlank() } ?: continue
                     val user = item.optJSONObject("user")
-                    val artwork = item.optJSONObject("artwork")?.optString("480x480")
+                    val artwork = item.optJSONObject("artwork")?.optString("150x150")
                         ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
                         ?: item.optJSONObject("artwork")?.optString("150x150")
                             ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
