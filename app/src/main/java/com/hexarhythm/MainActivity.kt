@@ -479,6 +479,13 @@ fun HexarhythmApp() {
                             Text(importError ?: "", color = Color(0xFFFF8A8A), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp))
                         }
                         Text("IMPORTED MUSIC  ·  ${importedTracks.size}", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
+                        Text(
+                            "USING ${formatStorageSize(importedTracks.sumOf { LocalMusicStore.fileSize(it) })} OF APP STORAGE",
+                            color = Muted,
+                            fontSize = 10.sp,
+                            letterSpacing = 0.8.sp,
+                            modifier = Modifier.padding(horizontal = 22.dp, vertical = 2.dp)
+                        )
                         if (importedTracks.isEmpty()) {
                             Text("Import audio files to keep a private copy inside Hexarhythm. You can delete the original files afterward.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
                         } else {
@@ -491,6 +498,7 @@ fun HexarhythmApp() {
                                         Column(Modifier.weight(1f).padding(start = 12.dp).clickable { playTrack(track) }) {
                                             Text(track.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
                                             Text(track.artist + " · On this device", color = Muted, fontSize = 11.sp, maxLines = 1)
+                                            Text(formatStorageSize(LocalMusicStore.fileSize(track)), color = Muted, fontSize = 10.sp)
                                         }
                                         Text("▶", color = Violet, modifier = Modifier.clickable { playTrack(track) }.padding(10.dp))
                                         Text("×", color = Muted, fontSize = 20.sp, modifier = Modifier.clickable {
@@ -820,6 +828,15 @@ fun HexarhythmApp() {
             }
         }
     }
+}
+
+private fun formatStorageSize(bytes: Long): String {
+    if (bytes < 1024L) return "$bytes B"
+    val kb = bytes / 1024.0
+    if (kb < 1024.0) return "%.1f KB".format(kb)
+    val mb = kb / 1024.0
+    if (mb < 1024.0) return "%.1f MB".format(mb)
+    return "%.2f GB".format(mb / 1024.0)
 }
 
 private fun formatPlaybackTime(milliseconds: Long): String {
