@@ -58,7 +58,7 @@ object TrackStore {
     fun loadSearches(context: Context): List<String> {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(SEARCHES, "[]") ?: "[]"
         val array = runCatching { JSONArray(raw) }.getOrElse { JSONArray() }
-        return (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }
+        return (0 until array.length()).mapNotNull { array.optString(it).takeIf { it.isNotBlank() } }
     }
 
     fun addSearch(context: Context, query: String) {
@@ -66,7 +66,7 @@ object TrackStore {
         if (clean.isBlank()) return
         val values = (listOf(clean) + loadSearches(context).filterNot { it.equals(clean, true) }).take(8)
         val array = JSONArray()
-        values.forEach(array::put)
+        values.forEach { array.put(it) }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(SEARCHES, array.toString()).apply()
     }
 
