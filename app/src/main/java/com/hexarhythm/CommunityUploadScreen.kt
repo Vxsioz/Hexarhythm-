@@ -129,7 +129,7 @@ fun CommunityUploadScreen(
             if (CommunityUploadRepository.currentUserId(context) != null) {
                 profile = runCatching { CommunityUploadRepository.loadProfile(context) }.getOrNull()
                 starred = runCatching { CommunityUploadRepository.loadStarredIds(context) }.getOrDefault(emptySet())
-                ownProfileTracks = runCatching { CommunityUploadRepository.loadProfileUploads(context, CommunityUploadRepository.currentUserId(context).orEmpty()) }.getOrDefault(emptyList())
+                ownProfileTracks = runCatching { CommunityUploadRepository.loadOwnProfileUploads(context) }.getOrDefault(emptyList())
             } else {
                 profile = null
                 starred = emptySet()
