@@ -10,6 +10,13 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -373,6 +380,25 @@ fun HexarhythmApp() {
         android.widget.Toast.makeText(context, "Playing next", android.widget.Toast.LENGTH_SHORT).show()
     }
 
+    fun toggleShuffle() {
+        val next = !shuffleEnabled
+        player?.shuffleModeEnabled = next
+        shuffleEnabled = next
+        android.widget.Toast.makeText(context, if (next) "Shuffle on" else "Shuffle off", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    fun cycleRepeat() {
+        val next = when (repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+        player?.repeatMode = next
+        repeatMode = next
+        val label = when (next) { Player.REPEAT_MODE_ALL -> "Repeat all"; Player.REPEAT_MODE_ONE -> "Repeat one"; else -> "Repeat off" }
+        android.widget.Toast.makeText(context, label, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
     Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
             if (!isPlayerExpanded) {
@@ -437,75 +463,146 @@ fun HexarhythmApp() {
 
                 "Queue" -> {
                     val activePlayer = player
+                    val currentKey = selectedTrack?.id // re-read the queue when the playing track changes
+                    val version = queueVersion
                     val queueCount = activePlayer?.mediaItemCount ?: 0
+                    val currentIndex = activePlayer?.currentMediaItemIndex ?: 0
+                    val upcomingStart = currentIndex + 1
+                    val upcomingCount = (queueCount - upcomingStart).coerceAtLeast(0)
+                    val rowHeight = 68.dp
+                    val rowHeightPx = with(LocalDensity.current) { rowHeight.toPx() }
+                    var dragFrom by remember { mutableStateOf(-1) }
+                    var dragOffset by remember { mutableStateOf(0f) }
+                    val dragTo = if (dragFrom >= 0 && upcomingCount > 0) {
+                        (dragFrom + (dragOffset / rowHeightPx).roundToInt()).coerceIn(0, upcomingCount - 1)
+                    } else -1
                     Column(Modifier.weight(1f)) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 8.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column {
-                                Text("Up next", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                                Text("$queueCount tracks in your queue", color = Muted, fontSize = 12.sp)
+                                Text("Queue", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                                Text("$upcomingCount up next", color = Muted, fontSize = 12.sp)
                             }
                             Spacer(Modifier.weight(1f))
-                            Text("SHUFFLE", color = if (shuffleEnabled) Violet else Muted, fontSize = 10.sp, modifier = Modifier.clickable {
-                                val next = !shuffleEnabled
-                                activePlayer?.shuffleModeEnabled = next
-                                shuffleEnabled = next
-                            }.padding(horizontal = 7.dp, vertical = 10.dp))
-                            Text("REPEAT " + when (repeatMode) { Player.REPEAT_MODE_ONE -> "ONE"; Player.REPEAT_MODE_ALL -> "ALL"; else -> "OFF" }, color = if (repeatMode == Player.REPEAT_MODE_OFF) Muted else Violet, fontSize = 10.sp, modifier = Modifier.clickable {
-                                val next = when (repeatMode) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
-                                activePlayer?.repeatMode = next
-                                repeatMode = next
-                            }.padding(horizontal = 7.dp, vertical = 10.dp))
-                            Text("CLEAR", color = Violet, fontSize = 11.sp, modifier = Modifier.clickable {
-                                activePlayer?.clearMediaItems()
+                            IconBtn(Icons.Rounded.Shuffle, "Shuffle", tint = if (shuffleEnabled) Violet else Muted, boxSize = 42.dp) { toggleShuffle() }
+                            IconBtn(
+                                if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                                "Repeat",
+                                tint = if (repeatMode == Player.REPEAT_MODE_OFF) Muted else Violet,
+                                boxSize = 42.dp
+                            ) { cycleRepeat() }
+                            Text("CLEAR", color = Violet, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(enabled = upcomingCount > 0) {
+                                // Only clears what is up next; the current song keeps playing.
+                                activePlayer?.removeMediaItems(upcomingStart, queueCount)
                                 queueVersion++
-                            }.padding(10.dp))
+                            }.padding(12.dp))
                         }
                         if (queueCount == 0) {
                             Text("Your queue is empty. Long-press any track and choose Add to queue.", color = Muted, modifier = Modifier.padding(22.dp))
                         } else {
                             LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
-                                items(queueCount) { index ->
-                                    val item = activePlayer?.getMediaItemAt(index)
+                                item {
+                                    Text("NOW PLAYING", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(vertical = 8.dp))
+                                    val current = activePlayer?.getMediaItemAt(currentIndex)
+                                    val meta = current?.mediaMetadata
+                                    Row(Modifier.fillMaxWidth().height(rowHeight), verticalAlignment = Alignment.CenterVertically) {
+                                        val art = meta?.artworkUri?.toString()
+                                        if (art != null) {
+                                            AsyncImage(model = art, contentDescription = "Track artwork", modifier = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Panel))
+                                        } else {
+                                            Box(Modifier.size(48.dp).background(Panel, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.MusicNote, null, tint = Violet) }
+                                        }
+                                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                            Text(meta?.title?.toString().orEmpty().ifBlank { "Unknown track" }, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Violet, maxLines = 1)
+                                            Text(meta?.artist?.toString().orEmpty().ifBlank { "Unknown artist" }, color = Muted, fontSize = 11.sp, maxLines = 1)
+                                        }
+                                        Icon(if (isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.Pause, null, tint = Violet)
+                                    }
+                                    Text("NEXT UP", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
+                                    Text(
+                                        if (shuffleEnabled) "Shuffle is on, so tracks play in random order. Turn it off to play in this order."
+                                        else "Hold a track and drag to reorder. The top track plays next.",
+                                        color = Muted, fontSize = 11.sp, modifier = Modifier.padding(bottom = 6.dp)
+                                    )
+                                    if (upcomingCount == 0) {
+                                        Text("Nothing queued after this song.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
+                                    }
+                                }
+                                items(upcomingCount, key = { i -> "q_${i}_${activePlayer?.getMediaItemAt(upcomingStart + i)?.mediaId}" }) { i ->
+                                    val item = activePlayer?.getMediaItemAt(upcomingStart + i)
                                     val metadata = item?.mediaMetadata
                                     val title = metadata?.title?.toString().orEmpty().ifBlank { "Unknown track" }
                                     val artist = metadata?.artist?.toString().orEmpty().ifBlank { "Unknown artist" }
                                     val artwork = metadata?.artworkUri?.toString()
-                                    val isCurrent = activePlayer?.currentMediaItemIndex == index
-                                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        if (artwork != null) {
-                                            AsyncImage(model = artwork, contentDescription = "Track artwork", modifier = Modifier.size(48.dp).background(Panel, RoundedCornerShape(10.dp)))
-                                        } else {
-                                            Box(Modifier.size(48.dp).background(Panel, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                                                Text("♫", color = Violet, fontSize = 22.sp)
+                                    val isDragged = dragFrom == i
+                                    val shift = when {
+                                        dragFrom < 0 || isDragged -> 0f
+                                        dragFrom < dragTo && i in (dragFrom + 1)..dragTo -> -rowHeightPx
+                                        dragFrom > dragTo && i in dragTo until dragFrom -> rowHeightPx
+                                        else -> 0f
+                                    }
+                                    val animatedShift by animateFloatAsState(shift, label = "queueShift")
+                                    Row(
+                                        Modifier.fillMaxWidth().height(rowHeight)
+                                            .zIndex(if (isDragged) 1f else 0f)
+                                            .graphicsLayer {
+                                                translationY = if (isDragged) dragOffset else animatedShift
+                                                val scale = if (isDragged) 1.03f else 1f
+                                                scaleX = scale
+                                                scaleY = scale
                                             }
+                                            .background(if (isDragged) Color(0xFF1C1C22) else Color.Transparent, RoundedCornerShape(12.dp))
+                                            .pointerInput(i, upcomingCount) {
+                                                detectDragGesturesAfterLongPress(
+                                                    onDragStart = {
+                                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        dragFrom = i
+                                                        dragOffset = 0f
+                                                    },
+                                                    onDrag = { change, amount ->
+                                                        change.consume()
+                                                        dragOffset += amount.y
+                                                    },
+                                                    onDragEnd = {
+                                                        val from = dragFrom
+                                                        val to = (from + (dragOffset / rowHeightPx).roundToInt()).coerceIn(0, (upcomingCount - 1).coerceAtLeast(0))
+                                                        dragFrom = -1
+                                                        dragOffset = 0f
+                                                        if (from >= 0 && to != from) {
+                                                            // One move on drop: the playing song is untouched.
+                                                            activePlayer?.moveMediaItem(upcomingStart + from, upcomingStart + to)
+                                                            queueVersion++
+                                                        }
+                                                    },
+                                                    onDragCancel = {
+                                                        dragFrom = -1
+                                                        dragOffset = 0f
+                                                    }
+                                                )
+                                            },
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (artwork != null) {
+                                            AsyncImage(model = artwork, contentDescription = "Track artwork", modifier = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Panel))
+                                        } else {
+                                            Box(Modifier.size(48.dp).background(Panel, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.MusicNote, null, tint = Violet) }
                                         }
                                         Column(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp).clickable {
-                                            activePlayer?.seekToDefaultPosition(index)
+                                            activePlayer?.seekToDefaultPosition(upcomingStart + i)
                                             activePlayer?.play()
                                         }) {
-                                            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = if (isCurrent) Violet else Color.White, maxLines = 1)
-                                            Text(if (isCurrent) "NOW PLAYING · $artist" else artist, color = Muted, fontSize = 11.sp, maxLines = 1)
+                                            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
+                                            Text(artist, color = Muted, fontSize = 11.sp, maxLines = 1)
                                         }
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Text("↑", color = if (index > 0) Muted else Color.DarkGray, modifier = Modifier.clickable(enabled = index > 0) {
-                                                activePlayer?.moveMediaItem(index, index - 1)
-                                                queueVersion++
-                                            }.padding(horizontal = 12.dp, vertical = 3.dp))
-                                            Text("↓", color = if (index < queueCount - 1) Muted else Color.DarkGray, modifier = Modifier.clickable(enabled = index < queueCount - 1) {
-                                                activePlayer?.moveMediaItem(index, index + 1)
-                                                queueVersion++
-                                            }.padding(horizontal = 12.dp, vertical = 3.dp))
-                                        }
-                                        Text("×", color = Muted, fontSize = 20.sp, modifier = Modifier.clickable {
-                                            activePlayer?.removeMediaItem(index)
+                                        IconBtn(Icons.Rounded.Close, "Remove from queue", tint = Muted, iconSize = 20.dp, boxSize = 40.dp) {
+                                            activePlayer?.removeMediaItem(upcomingStart + i)
                                             queueVersion++
-                                        }.padding(start = 10.dp, end = 4.dp))
+                                        }
+                                        Icon(Icons.Rounded.DragHandle, contentDescription = "Hold to reorder", tint = Muted, modifier = Modifier.padding(horizontal = 6.dp))
                                     }
                                 }
                             }
                         }
                     }
-                    queueVersion
                 }
                 "Settings" -> {
                     Column(Modifier.weight(1f).padding(horizontal = 22.dp, vertical = 18.dp)) {
@@ -784,9 +881,7 @@ fun HexarhythmApp() {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 IconBtn(Icons.Rounded.Shuffle, "Shuffle", tint = if (shuffleEnabled) Violet else Muted, iconSize = 24.dp) {
-                                    val next = !shuffleEnabled
-                                    player?.shuffleModeEnabled = next
-                                    shuffleEnabled = next
+                                    toggleShuffle()
                                 }
                                 IconBtn(Icons.Rounded.SkipPrevious, "Previous", iconSize = 38.dp, boxSize = 56.dp) { player?.seekToPreviousMediaItem() }
                                 Box(
@@ -805,9 +900,7 @@ fun HexarhythmApp() {
                                     tint = if (repeatMode == Player.REPEAT_MODE_OFF) Muted else Violet,
                                     iconSize = 24.dp
                                 ) {
-                                    val next = when (repeatMode) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
-                                    player?.repeatMode = next
-                                    repeatMode = next
+                                    cycleRepeat()
                                 }
                             }
                             Row(
