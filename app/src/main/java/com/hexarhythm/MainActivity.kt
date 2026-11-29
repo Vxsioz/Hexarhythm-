@@ -92,6 +92,7 @@ fun HexarhythmApp() {
     var showLyrics by remember { mutableStateOf(false) }
     var lyrics by remember { mutableStateOf<TrackLyrics?>(null) }
     var lyricsLoading by remember { mutableStateOf(false) }
+    var lyricsRetry by remember { mutableStateOf(0) }
     val lyricsListState = rememberLazyListState()
     var favorites by remember { mutableStateOf(TrackStore.loadFavorites(context)) }
     var player by remember { mutableStateOf<MediaController?>(null) }
@@ -151,7 +152,7 @@ fun HexarhythmApp() {
         onDispose { controller?.removeListener(listener) }
     }
 
-    LaunchedEffect(selectedTrack?.id) {
+    LaunchedEffect(selectedTrack?.id, lyricsRetry) {
         val track = selectedTrack
         lyrics = null
         showLyrics = false
@@ -162,11 +163,10 @@ fun HexarhythmApp() {
         }
     }
 
-    val activeLyricIndex = lyrics?.lines?.indexOfLast { it.timestampMs <= playbackPosition }
-        ?.coerceAtLeast(0) ?: 0
+    val activeLyricIndex = lyrics?.lines?.indexOfLast { it.timestampMs <= playbackPosition } ?: -1
 
     LaunchedEffect(showLyrics, activeLyricIndex) {
-        if (showLyrics && lyrics?.isSynced == true && lyrics?.lines?.isNotEmpty() == true) {
+        if (showLyrics && activeLyricIndex >= 0 && lyrics?.isSynced == true && lyrics?.lines?.isNotEmpty() == true) {
             lyricsListState.animateScrollToItem(activeLyricIndex)
         }
     }
@@ -424,7 +424,11 @@ fun HexarhythmApp() {
                         Text(track.artist, color = Muted, fontSize = 13.sp)
                         when {
                             lyricsLoading -> Text("Finding lyrics...", color = Muted, modifier = Modifier.padding(24.dp))
-                            lyrics == null -> Text("Lyrics are not available for this track yet.", color = Muted, modifier = Modifier.padding(24.dp))
+                            lyrics == null -> Text(
+                                "Lyrics are not available yet. TAP TO TRY AGAIN",
+                                color = Muted,
+                                modifier = Modifier.clickable { lyricsRetry++ }.padding(24.dp)
+                            )
                             else -> {
                                 if (!lyrics!!.isSynced) {
                                     Text("UNSYNCED LYRICS", color = Violet, fontSize = 10.sp, modifier = Modifier.padding(8.dp))
