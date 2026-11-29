@@ -107,6 +107,8 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -245,7 +247,7 @@ fun HexarhythmApp() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 if (mediaItem == null) return
                 val streamUrl = mediaItem.localConfiguration?.uri?.toString().orEmpty()
-                val knownTrack = (searchResults + favorites + importedTracks).firstOrNull {
+                val knownTrack = (searchResults + mainstreamResults + favorites + importedTracks).firstOrNull {
                     it.id == mediaItem.mediaId || it.streamUrl == streamUrl
                 }
                 selectedTrack = knownTrack ?: Track(
@@ -325,9 +327,9 @@ fun HexarhythmApp() {
             delay(400)
             isSearching = true
             searchError = null
-            val audiusRequest = kotlinx.coroutines.async(Dispatchers.IO) { runCatching { AudiusRepository.searchTracks(query) } }
+            val audiusRequest = async(Dispatchers.IO) { runCatching { AudiusRepository.searchTracks(query) } }
             val appleRequest = kotlinx.coroutines.async(Dispatchers.IO) { runCatching { AppleMusicRepository.searchSongs(query) } }
-            val results = kotlinx.coroutines.coroutineScope {
+            val results = coroutineScope {
                 audiusRequest.await() to appleRequest.await()
             }
             searchResults = results.first.getOrDefault(emptyList())
