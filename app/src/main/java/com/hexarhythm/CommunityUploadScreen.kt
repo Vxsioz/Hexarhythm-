@@ -192,7 +192,7 @@ fun CommunityUploadScreen(
                         Checkbox(checked = rightsConfirmed, onCheckedChange = { rightsConfirmed = it })
                         Text("I own this music or have permission to distribute it publicly.", color = UploadMuted, fontSize = 11.sp)
                     }
-                    Button(onClick = ::uploadTrack, enabled = !busy && selectedUri != null && rightsConfirmed && title.isNotBlank() && artist.isNotBlank() && error == null, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = UploadViolet, contentColor = Color.Black)) {
+                    Button(onClick = ::uploadTrack, enabled = !busy && selectedUri != null && rightsConfirmed && title.isNotBlank() && artist.isNotBlank(), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = UploadViolet, contentColor = Color.Black)) {
                         Text(if (busy) "UPLOADING..." else "PUBLISH TRACK", fontWeight = FontWeight.Bold)
                     }
                 }
