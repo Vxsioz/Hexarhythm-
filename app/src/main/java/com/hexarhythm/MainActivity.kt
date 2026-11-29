@@ -155,6 +155,7 @@ fun HexarhythmApp() {
     var selectedTab by remember { mutableStateOf("Home") }
     var query by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var mainstreamResults by remember { mutableStateOf<List<Track>>(emptyList()) }
     var selectedTrack by remember { mutableStateOf<Track?>(null) }
     var isSearching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
@@ -295,9 +296,9 @@ fun HexarhythmApp() {
         }.take(10)
     }
 
-    val displayedSearchTracks = remember(query, searchResults, importedTracks) {
+    val displayedSearchTracks = remember(query, searchResults, mainstreamResults, importedTracks) {
         if (query.isBlank()) emptyList()
-        else (searchResults + importedTracks.filter {
+        else (searchResults + mainstreamResults + importedTracks.filter {
             it.title.contains(query, ignoreCase = true) || it.artist.contains(query, ignoreCase = true)
         }).distinctBy { it.id }
     }
@@ -324,20 +325,25 @@ fun HexarhythmApp() {
             delay(400)
             isSearching = true
             searchError = null
-            try {
-                searchResults = AudiusRepository.searchTracks(query)
-                if (searchResults.isNotEmpty()) {
-                    TrackStore.addSearch(context, query.trim())
-                    recentSearches = TrackStore.loadSearches(context)
-                }
-            } catch (error: Exception) {
-                searchResults = emptyList()
-                searchError = error.message ?: "Couldn't load search results."
-            } finally {
-                isSearching = false
+            val audiusRequest = kotlinx.coroutines.async(Dispatchers.IO) { runCatching { AudiusRepository.searchTracks(query) } }
+            val appleRequest = kotlinx.coroutines.async(Dispatchers.IO) { runCatching { AppleMusicRepository.searchSongs(query) } }
+            val results = kotlinx.coroutines.coroutineScope {
+                audiusRequest.await() to appleRequest.await()
             }
+            searchResults = results.first.getOrDefault(emptyList())
+            mainstreamResults = results.second.getOrDefault(emptyList())
+            if (searchResults.isEmpty() && mainstreamResults.isEmpty()) {
+                searchError = results.first.exceptionOrNull()?.message
+                    ?: results.second.exceptionOrNull()?.message
+                    ?: "No catalogue providers returned results."
+            } else {
+                TrackStore.addSearch(context, query.trim())
+                recentSearches = TrackStore.loadSearches(context)
+            }
+            isSearching = false
         } else {
             searchResults = emptyList()
+            mainstreamResults = emptyList()
             searchError = null
             isSearching = false
         }
@@ -347,6 +353,7 @@ fun HexarhythmApp() {
         val metadata = androidx.media3.common.MediaMetadata.Builder()
             .setTitle(track.title)
             .setArtist(track.artist)
+            .setSubtitle(if (track.isPreview) "30-second Apple Music preview" else track.source)
             .setArtworkUri(track.artworkUrl?.let { android.net.Uri.parse(it) })
             .build()
         return MediaItem.Builder().setMediaId(track.id).setUri(track.streamUrl).setMediaMetadata(metadata).build()
@@ -1174,7 +1181,7 @@ fun HexarhythmApp() {
                             "Play next" to { playNext(track) },
                             "Add to playlist" to { playlistPickerTarget = track },
                             (if (isFav) "Remove from favorites" else "Add to favorites") to { toggleFavorite(track) }
-                        ).forEach { (label, action) ->
+                        ) + (if (track.externalUrl != null) listOf("Open full track in Apple Music" to { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(track.externalUrl))) }) else emptyList()).forEach { (label, action) ->
                             Text(
                                 label,
                                 fontSize = 16.sp,
@@ -1326,7 +1333,11 @@ fun TrackRow(track: Track, isFavorite: Boolean, onClick: () -> Unit, onFavorite:
         Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
             Text(track.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
             Text(
-                if (track.genre.isBlank()) track.artist else "${track.artist} · ${track.genre}",
+                when {
+                    track.isPreview -> "30-second preview · Apple Music"
+                    track.genre.isBlank() -> "${track.artist} · ${track.source}"
+                    else -> "${track.artist} · ${track.genre} · ${track.source}"
+                },
                 color = Muted,
                 fontSize = 12.sp,
                 maxLines = 1
