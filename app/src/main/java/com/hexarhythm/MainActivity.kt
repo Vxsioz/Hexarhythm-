@@ -143,6 +143,8 @@ fun HexarhythmApp() {
     var favorites by remember { mutableStateOf(TrackStore.loadFavorites(context)) }
     var player by remember { mutableStateOf<MediaController?>(null) }
     var queueVersion by remember { mutableStateOf(0) }
+    var shuffleEnabled by remember { mutableStateOf(false) }
+    var repeatMode by remember { mutableStateOf(Player.REPEAT_MODE_OFF) }
 
     DisposableEffect(context) {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
@@ -163,6 +165,8 @@ fun HexarhythmApp() {
             isPlaying = activePlayer?.isPlaying == true
             playbackPosition = activePlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L
             playbackDuration = activePlayer?.duration?.takeIf { it > 0L } ?: 0L
+            shuffleEnabled = activePlayer?.shuffleModeEnabled == true
+            repeatMode = activePlayer?.repeatMode ?: Player.REPEAT_MODE_OFF
             kotlinx.coroutines.delay(900)
         }
     }
@@ -379,6 +383,16 @@ fun HexarhythmApp() {
                                 Text("$queueCount tracks in your queue", color = Muted, fontSize = 12.sp)
                             }
                             Spacer(Modifier.weight(1f))
+                            Text("SHUFFLE", color = if (shuffleEnabled) Violet else Muted, fontSize = 10.sp, modifier = Modifier.clickable {
+                                val next = !shuffleEnabled
+                                activePlayer?.shuffleModeEnabled = next
+                                shuffleEnabled = next
+                            }.padding(horizontal = 7.dp, vertical = 10.dp))
+                            Text("REPEAT " + when (repeatMode) { Player.REPEAT_MODE_ONE -> "ONE"; Player.REPEAT_MODE_ALL -> "ALL"; else -> "OFF" }, color = if (repeatMode == Player.REPEAT_MODE_OFF) Muted else Violet, fontSize = 10.sp, modifier = Modifier.clickable {
+                                val next = when (repeatMode) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
+                                activePlayer?.repeatMode = next
+                                repeatMode = next
+                            }.padding(horizontal = 7.dp, vertical = 10.dp))
                             Text("CLEAR", color = Violet, fontSize = 11.sp, modifier = Modifier.clickable {
                                 activePlayer?.clearMediaItems()
                                 queueVersion++
