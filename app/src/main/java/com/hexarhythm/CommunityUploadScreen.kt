@@ -79,7 +79,7 @@ fun CommunityUploadScreen(
     var reportReason by remember { mutableStateOf("Copyright or unauthorized content") }
     var profileSearch by remember { mutableStateOf("") }
     var profileResults by remember { mutableStateOf<List<CommunityPublicProfile>>(emptyList()) }
-    var viewedProfile by remember { mutableStateOf<CommunityProfile?>(null) }
+    var viewedProfile by remember { mutableStateOf<CommunityPublicProfile?>(null) }
     var viewedTracks by remember { mutableStateOf<List<CommunityTrack>>(emptyList()) }
     var ownProfileTracks by remember { mutableStateOf<List<CommunityTrack>>(emptyList()) }
     val currentUserId = CommunityUploadRepository.currentUserId(context)
