@@ -94,6 +94,11 @@ fun CommunityUploadScreen(
             runCatching { CommunityUploadRepository.loadFeed(context) }
                 .onSuccess { feed = it; error = null }
                 .onFailure { error = it.message ?: "Could not load community uploads." }
+            if (CommunityUploadRepository.currentUserId(context) != null) {
+                starred = runCatching { CommunityUploadRepository.loadStarredIds(context) }.getOrDefault(emptySet())
+            } else {
+                starred = emptySet()
+            }
             busy = false
         }
     }
