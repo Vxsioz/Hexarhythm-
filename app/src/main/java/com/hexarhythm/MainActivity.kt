@@ -206,6 +206,7 @@ fun HexarhythmApp() {
     var trendingLoading by remember { mutableStateOf(true) }
     var trendingError by remember { mutableStateOf(false) }
     var trendingRetry by remember { mutableStateOf(0) }
+    var communityTrending by remember { mutableStateOf<List<CommunityTrack>>(emptyList()) }
     var recentlyPlayed by remember { mutableStateOf(TrackStore.loadRecentTracks(context)) }
     var recentSearches by remember { mutableStateOf(TrackStore.loadSearches(context)) }
     var crossfadeEnabled by remember { mutableStateOf(context.getSharedPreferences("playback_settings", 0).getBoolean("crossfade_enabled", true)) }
@@ -325,6 +326,12 @@ fun HexarhythmApp() {
     LaunchedEffect(showLyrics, activeLyricIndex) {
         if (showLyrics && activeLyricIndex >= 0 && lyrics?.isSynced == true && lyrics?.lines?.isNotEmpty() == true) {
             lyricsListState.animateScrollToItem(activeLyricIndex)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (CommunityUploadRepository.isConfigured) {
+            communityTrending = runCatching { CommunityUploadRepository.loadTrendingCommunityUploads(context) }.getOrDefault(emptyList())
         }
     }
 
@@ -881,6 +888,28 @@ fun HexarhythmApp() {
                                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                     items(recentlyPlayed.take(10), key = { "recent_${it.id}" }) { track ->
                                         DiscoveryTrackCard(track, { playTrack(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
+                                    }
+                                }
+                            }
+                        }
+                        if (communityTrending.isNotEmpty()) {
+                            item {
+                                Text("Community favorites", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 22.dp, top = 22.dp, bottom = 4.dp))
+                                Text("Uploads with at least 10 stars and 25 unique listeners", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(start = 22.dp, bottom = 10.dp))
+                                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    items(communityTrending, key = { "community_trend_${it.id}" }) { community ->
+                                        val track = Track(id = "community:${community.id}", title = community.title, artist = community.artist, genre = "Community upload", artworkUrl = null, durationSeconds = community.durationSeconds, streamUrl = community.streamUrl, source = "Hexarhythm Community")
+                                        Column(Modifier.width(154.dp).clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(Color(0xFF382064), Color(0xFF17131F), Panel))).clickable {
+                                            importScope.launch { runCatching { CommunityUploadRepository.recordPlay(context, community.id) } }
+                                            playTrack(track)
+                                        }.padding(14.dp)) {
+                                            Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xFF56348B)), contentAlignment = Alignment.Center) {
+                                                Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Color.White)
+                                            }
+                                            Text(community.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(top = 12.dp))
+                                            Text(community.artist, color = Color(0xFFC9B7E8), fontSize = 10.sp, maxLines = 1)
+                                            Text("★ ${community.starCount} · ${community.playsCount} listeners", color = Muted, fontSize = 9.sp, modifier = Modifier.padding(top = 4.dp))
+                                        }
                                     }
                                 }
                             }
