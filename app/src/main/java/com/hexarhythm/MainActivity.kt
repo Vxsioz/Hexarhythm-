@@ -403,6 +403,20 @@ fun HexarhythmApp() {
                             enabled = crossfadeEnabled
                         )
                         Text("Crossfade starts near the end of a track when another track is queued and ready.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                        Spacer(Modifier.height(26.dp))
+                        Text("AUDIO PLAYBACK", color = Violet, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(10.dp))
+                        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Streaming quality", fontWeight = FontWeight.SemiBold)
+                                    Text("Best quality supplied by the music source", color = Muted, fontSize = 12.sp)
+                                }
+                                Text("AUTO", color = Color(0xFF54D6C8), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Text("Hexarhythm does not compress or re-encode streams. Available quality depends on the original upload and Audius stream. Your Bluetooth device and Android audio settings also affect the final output.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                        }
                     }
                 }
                 "Library" -> {
