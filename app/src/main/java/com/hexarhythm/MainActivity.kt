@@ -2,6 +2,8 @@ package com.hexarhythm
 
 import android.os.Bundle
 import android.content.ComponentName
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
@@ -66,6 +68,9 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val Ink = Color(0xFF090A0F)
 private val Panel = Color(0xFF171923)
@@ -102,6 +107,20 @@ fun HexarhythmApp() {
     val context = LocalContext.current
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val artworkWidth = (screenWidth * 0.82f).coerceAtMost(380.dp)
+    var importedTracks by remember { mutableStateOf(LocalMusicStore.load(context)) }
+    var importError by remember { mutableStateOf<String?>(null) }
+    val importScope = rememberCoroutineScope()
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            importScope.launch {
+                val result = withContext(Dispatchers.IO) { runCatching { LocalMusicStore.import(context, uri) } }
+                result.onSuccess { track ->
+                    importedTracks = LocalMusicStore.load(context)
+                    importError = null
+                }.onFailure { error -> importError = error.message ?: "Could not import this audio file." }
+            }
+        }
+    }
     var trendingTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
     var trendingLoading by remember { mutableStateOf(true) }
     var trendingError by remember { mutableStateOf(false) }
@@ -153,7 +172,7 @@ fun HexarhythmApp() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 if (mediaItem == null) return
                 val streamUrl = mediaItem.localConfiguration?.uri?.toString().orEmpty()
-                val knownTrack = (searchResults + favorites).firstOrNull {
+                val knownTrack = (searchResults + favorites + importedTracks).firstOrNull {
                     it.id == mediaItem.mediaId || it.streamUrl == streamUrl
                 }
                 selectedTrack = knownTrack ?: Track(
@@ -448,12 +467,48 @@ fun HexarhythmApp() {
                 }
                 "Library" -> {
                     Column(Modifier.weight(1f)) {
-                        Text("Your library", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(22.dp))
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Your library", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = { importLauncher.launch(arrayOf("audio/*")) }) {
+                                Text("+ IMPORT", color = Violet, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        if (importError != null) {
+                            Text(importError ?: "", color = Color(0xFFFF8A8A), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp))
+                        }
+                        Text("IMPORTED MUSIC  ·  ${importedTracks.size}", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
+                        if (importedTracks.isEmpty()) {
+                            Text("Import audio files to keep a private copy inside Hexarhythm. You can delete the original files afterward.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
+                        } else {
+                            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
+                                items(importedTracks, key = { it.id }) { track ->
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(48.dp).background(Panel, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                                            Text("♫", color = Violet, fontSize = 22.sp)
+                                        }
+                                        Column(Modifier.weight(1f).padding(start = 12.dp).clickable { playTrack(track) }) {
+                                            Text(track.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
+                                            Text(track.artist + " · On this device", color = Muted, fontSize = 11.sp, maxLines = 1)
+                                        }
+                                        Text("▶", color = Violet, modifier = Modifier.clickable { playTrack(track) }.padding(10.dp))
+                                        Text("×", color = Muted, fontSize = 20.sp, modifier = Modifier.clickable {
+                                            LocalMusicStore.delete(context, track)
+                                            importedTracks = LocalMusicStore.load(context)
+                                            if (selectedTrack?.id == track.id) {
+                                                player?.stop()
+                                                selectedTrack = null
+                                            }
+                                        }.padding(8.dp))
+                                    }
+                                }
+                            }
+                        }
                         Text("FAVORITE TRACKS  ·  " + favorites.size, color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
                         if (favorites.isEmpty()) {
                             Text("Save tracks with the heart icon and they will stay here.", color = Muted, modifier = Modifier.padding(22.dp))
                         } else {
-                            LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
+                            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
                                 items(favorites, key = { it.id }) { track ->
                                     TrackRow(track, true, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) })
                                 }
