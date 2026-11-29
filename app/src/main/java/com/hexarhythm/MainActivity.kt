@@ -98,6 +98,13 @@ fun HexarhythmApp() {
         }
     }
 
+    LaunchedEffect(player) {
+        while (player != null) {
+            isPlaying = player?.isPlaying == true
+            kotlinx.coroutines.delay(300)
+        }
+    }
+
     LaunchedEffect(query, selectedTab) {
         if (selectedTab == "Search" && query.trim().length >= 2) {
             delay(400)
