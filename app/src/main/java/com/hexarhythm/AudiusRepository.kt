@@ -58,7 +58,7 @@ object AudiusRepository {
                             title = title,
                             artist = artist,
                             genre = item.optString("genre"),
-                            artworkUrl = artwork,
+                            artworkUrl = null,
                             durationSeconds = item.optInt("duration", 0),
                             streamUrl = "$BASE_URL/tracks/$id/stream?app_name=$APP_NAME"
                         )
