@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,8 +25,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -34,6 +38,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -95,6 +100,7 @@ fun HexarhythmApp() {
     var crossfadeSeconds by remember { mutableStateOf(context.getSharedPreferences("playback_settings", 0).getInt("crossfade_seconds", 4).coerceIn(2, 12).toFloat()) }
     var isPlaying by remember { mutableStateOf(false) }
     var isPlayerExpanded by remember { mutableStateOf(false) }
+    var showCrossfadeControls by remember { mutableStateOf(false) }
     var playbackPosition by remember { mutableStateOf(0L) }
     var playbackDuration by remember { mutableStateOf(0L) }
     var showLyrics by remember { mutableStateOf(false) }
@@ -229,28 +235,20 @@ fun HexarhythmApp() {
 
     Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 20.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier.size(42.dp).background(
-                        Brush.linearGradient(listOf(Violet, Color(0xFF54D6C8))),
-                        RoundedCornerShape(14.dp)
-                    ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("♫", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Black)
+            if (!isPlayerExpanded) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(40.dp).background(Brush.linearGradient(listOf(Violet, Color(0xFF54D6C8))), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                        Text("♫", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("HEXARHYTHM", fontSize = 16.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp, maxLines = 1)
+                        Text("YOUR SOUND. YOUR SPACE.", color = Muted, fontSize = 8.sp, letterSpacing = 1.1.sp, maxLines = 1)
+                    }
+                    Text("●", color = Color(0xFF54D6C8), fontSize = 11.sp)
                 }
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("HEXARHYTHM", fontSize = 17.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                    Text("YOUR SOUND. YOUR SPACE.", color = Muted, fontSize = 9.sp, letterSpacing = 1.5.sp)
-                }
-                Spacer(Modifier.weight(1f))
-                Text("●", color = Color(0xFF54D6C8), fontSize = 12.sp)
             }
-
+            if (!(selectedTrack != null && isPlayerExpanded)) {
             when (selectedTab) {
                 "Search" -> {
                     Text(
@@ -448,10 +446,11 @@ fun HexarhythmApp() {
                 }
             }
 
+            }
             if (selectedTrack != null && isPlayerExpanded) {
                 val track = selectedTrack!!
                 Column(
-                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp, vertical = 18.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -509,11 +508,11 @@ fun HexarhythmApp() {
                         AsyncImage(
                             model = track.artworkUrl,
                             contentDescription = "Album artwork",
-                            modifier = Modifier.size(260.dp).background(Panel, RoundedCornerShape(24.dp))
+                            modifier = Modifier.fillMaxWidth(0.82f).aspectRatio(1f).background(Panel, RoundedCornerShape(24.dp))
                         )
                     } else {
                         Box(
-                            Modifier.size(260.dp).background(
+                            Modifier.fillMaxWidth(0.82f).aspectRatio(1f).background(
                                 Brush.linearGradient(listOf(Color(0xFF392B65), Color(0xFF172D3D))),
                                 RoundedCornerShape(24.dp)
                             ),
@@ -556,7 +555,12 @@ fun HexarhythmApp() {
                             player?.seekToNextMediaItem()
                         }.padding(14.dp))
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        Text("⤨", color = if (crossfadeEnabled) Violet else Muted, fontSize = 26.sp, modifier = Modifier.clickable { showCrossfadeControls = true }.padding(horizontal = 18.dp, vertical = 8.dp))
+                        Text(if (crossfadeEnabled) "CROSSFADE · ${crossfadeSeconds.toInt()}s" else "CROSSFADE OFF", color = Muted, fontSize = 10.sp, modifier = Modifier.clickable { showCrossfadeControls = true }.padding(8.dp))
+                    }
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         "LYRICS",
                         color = Violet,
@@ -570,6 +574,35 @@ fun HexarhythmApp() {
                     Text("MINIMIZE PLAYER", color = Muted, fontSize = 10.sp, letterSpacing = 1.5.sp,
                         modifier = Modifier.clickable { isPlayerExpanded = false; showLyrics = false }.padding(12.dp))
                 }
+            }
+
+            if (showCrossfadeControls) {
+                AlertDialog(
+                    onDismissRequest = { showCrossfadeControls = false },
+                    title = { Text("Crossfade settings") },
+                    text = {
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Automatic crossfade", fontWeight = FontWeight.SemiBold)
+                                    Text("Blend into the next queued track.", color = Muted, fontSize = 12.sp)
+                                }
+                                androidx.compose.material3.Switch(checked = crossfadeEnabled, onCheckedChange = {
+                                    crossfadeEnabled = it
+                                    context.getSharedPreferences("playback_settings", 0).edit().putBoolean("crossfade_enabled", it).apply()
+                                })
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            Text("${crossfadeSeconds.toInt()} seconds", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Slider(value = crossfadeSeconds, onValueChange = { crossfadeSeconds = it }, onValueChangeFinished = {
+                                context.getSharedPreferences("playback_settings", 0).edit().putInt("crossfade_seconds", crossfadeSeconds.toInt()).apply()
+                            }, valueRange = 2f..12f, steps = 9, enabled = crossfadeEnabled)
+                            Text("Set how long the outgoing and incoming tracks overlap.", color = Muted, fontSize = 12.sp)
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { showCrossfadeControls = false }) { Text("Done", color = Violet) } },
+                    containerColor = Panel
+                )
             }
 
             AnimatedVisibility(visible = selectedTrack != null && !isPlayerExpanded, enter = fadeIn(), exit = fadeOut()) {
@@ -609,7 +642,7 @@ fun HexarhythmApp() {
                 }
             }
 
-            NavigationBar(
+            if (!isPlayerExpanded) NavigationBar(
                 containerColor = Color(0xFF101119),
                 contentColor = Violet,
                 tonalElevation = 0.dp
