@@ -9,8 +9,18 @@ import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
@@ -22,7 +32,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,6 +46,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -56,9 +71,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,10 +94,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val Ink = Color(0xFF090A0F)
-private val Panel = Color(0xFF171923)
-private val Muted = Color(0xFF9699AA)
-private val Violet = Color(0xFF9B7BFF)
+private val Ink = Color(0xFF000000)
+private val Panel = Color(0xFF121216)
+private val Muted = Color(0xFF9C9CAB)
+private val Violet = Color(0xFF9D6BFF)
+private val VioletDeep = Color(0xFF4B2A9B)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,6 +109,19 @@ class MainActivity : ComponentActivity() {
                     background = Ink,
                     surface = Panel,
                     primary = Violet,
+                    onPrimary = Ink,
+                    secondary = Violet,
+                    onSecondary = Ink,
+                    primaryContainer = Color(0xFF2A1A52),
+                    onPrimaryContainer = Color.White,
+                    secondaryContainer = Color(0xFF2A2A32),
+                    onSecondaryContainer = Color.White,
+                    surfaceVariant = Panel,
+                    onSurfaceVariant = Muted,
+                    surfaceContainer = Panel,
+                    surfaceContainerHigh = Panel,
+                    surfaceContainerHighest = Color(0xFF1C1C22),
+                    outline = Color(0xFF3A3A44),
                     onBackground = Color.White,
                     onSurface = Color.White
                 )
@@ -97,6 +132,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HexarhythmApp() {
     var selectedTab by remember { mutableStateOf("Home") }
@@ -106,8 +142,11 @@ fun HexarhythmApp() {
     var isSearching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    var menuTrack by remember { mutableStateOf<Track?>(null) }
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-    val artworkWidth = (screenWidth * 0.82f).coerceAtMost(380.dp)
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val artworkWidth = minOf(screenWidth * 0.82f, screenHeight * 0.34f, 380.dp)
     var importedTracks by remember { mutableStateOf(LocalMusicStore.load(context)) }
     var importError by remember { mutableStateOf<String?>(null) }
     val importScope = rememberCoroutineScope()
@@ -289,12 +328,18 @@ fun HexarhythmApp() {
         return MediaItem.Builder().setMediaId(track.id).setUri(track.streamUrl).setMediaMetadata(metadata).build()
     }
 
-    fun playTrack(track: Track) {
+    fun playTrack(track: Track, queueContext: List<Track>? = null) {
         selectedTrack = track
         TrackStore.addRecent(context, track)
         recentlyPlayed = TrackStore.loadRecentTracks(context)
         player?.let { controller ->
-            controller.setMediaItem(mediaItem(track))
+            val list = queueContext?.takeIf { l -> l.any { it.id == track.id } }?.take(50)
+            if (list != null && list.any { it.id == track.id }) {
+                // Spotify-style: tapping a track queues the rest of its list so crossfade has a next track.
+                controller.setMediaItems(list.map { mediaItem(it) }, list.indexOfFirst { it.id == track.id }, 0L)
+            } else {
+                controller.setMediaItem(mediaItem(track))
+            }
             controller.prepare()
             controller.play()
             isPlaying = true
@@ -307,23 +352,40 @@ fun HexarhythmApp() {
     }
 
     fun addToQueue(track: Track) {
-        player?.addMediaItem(mediaItem(track))
+        val controller = player ?: return
+        if (controller.mediaItemCount == 0) {
+            playTrack(track)
+            return
+        }
+        controller.addMediaItem(mediaItem(track))
         queueVersion++
+        android.widget.Toast.makeText(context, "Added to queue", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    fun playNext(track: Track) {
+        val controller = player ?: return
+        if (controller.mediaItemCount == 0) {
+            playTrack(track)
+            return
+        }
+        controller.addMediaItem(controller.currentMediaItemIndex + 1, mediaItem(track))
+        queueVersion++
+        android.widget.Toast.makeText(context, "Playing next", android.widget.Toast.LENGTH_SHORT).show()
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
             if (!isPlayerExpanded) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(40.dp).background(Brush.linearGradient(listOf(Violet, Color(0xFF54D6C8))), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
-                        Text("♫", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                    Box(Modifier.size(40.dp).background(Brush.linearGradient(listOf(Violet, VioletDeep)), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
                     }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text("HEXARHYTHM", fontSize = 14.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp, maxLines = 1, softWrap = false)
                         Text("YOUR SOUND. YOUR SPACE.", color = Muted, fontSize = 7.sp, letterSpacing = 0.8.sp, maxLines = 1, softWrap = false)
                     }
-                    Text("●", color = Color(0xFF54D6C8), fontSize = 11.sp)
+                    Text("●", color = Violet, fontSize = 11.sp)
                 }
             }
             if (!(selectedTrack != null && isPlayerExpanded)) {
@@ -355,7 +417,7 @@ fun HexarhythmApp() {
                             Text("TRENDING RIGHT NOW", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, modifier = Modifier.padding(start = 22.dp, top = 14.dp, bottom = 4.dp))
                             LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
                                 items(trendingTracks, key = { it.id }) { track ->
-                                    TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) })
+                                    TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track, trendingTracks) }, { toggleFavorite(track) }, { addToQueue(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
                                 }
                             }
                         } else {
@@ -365,7 +427,7 @@ fun HexarhythmApp() {
                                 displayedSearchTracks.isEmpty() -> Text(if (query.trim().length < 2) "Type at least two characters to search online, or try a local track title." else "No matching tracks. Try another search.", color = Muted, modifier = Modifier.padding(22.dp))
                                 else -> LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
                                     items(displayedSearchTracks, key = { it.id }) { track ->
-                                        TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) })
+                                        TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track, displayedSearchTracks) }, { toggleFavorite(track) }, { addToQueue(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
                                     }
                                 }
                             }
@@ -399,7 +461,7 @@ fun HexarhythmApp() {
                             }.padding(10.dp))
                         }
                         if (queueCount == 0) {
-                            Text("Your queue is empty. Add tracks with the ＋ button while exploring.", color = Muted, modifier = Modifier.padding(22.dp))
+                            Text("Your queue is empty. Long-press any track and choose Add to queue.", color = Muted, modifier = Modifier.padding(22.dp))
                         } else {
                             LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
                                 items(queueCount) { index ->
@@ -485,7 +547,7 @@ fun HexarhythmApp() {
                                     Text("Streaming quality", fontWeight = FontWeight.SemiBold)
                                     Text("Best quality supplied by the music source", color = Muted, fontSize = 12.sp)
                                 }
-                                Text("AUTO", color = Color(0xFF54D6C8), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text("AUTO", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
                             Spacer(Modifier.height(10.dp))
                             Text("Hexarhythm does not compress or re-encode streams. Available quality depends on the original upload and Audius stream. Your Bluetooth device and Android audio settings also affect the final output.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
@@ -526,14 +588,14 @@ fun HexarhythmApp() {
                                     Box(Modifier.size(48.dp).background(Panel, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
                                         Text("♫", color = Violet, fontSize = 22.sp)
                                     }
-                                    Column(Modifier.weight(1f).padding(start = 12.dp).clickable { playTrack(track) }) {
+                                    Column(Modifier.weight(1f).padding(start = 12.dp).clickable { playTrack(track, importedTracks) }) {
                                         Text(track.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
                                         Text(track.artist + " · On this device", color = Muted, fontSize = 11.sp, maxLines = 1)
                                         Text(formatStorageSize(LocalMusicStore.fileSize(track)), color = Muted, fontSize = 10.sp)
                                     }
-                                    Text(if (favorites.any { it.id == track.id }) "♥" else "♡", color = if (favorites.any { it.id == track.id }) Violet else Muted, fontSize = 19.sp, modifier = Modifier.clickable { toggleFavorite(track) }.padding(8.dp))
-                                    Text("＋", color = Muted, fontSize = 18.sp, modifier = Modifier.clickable { addToQueue(track) }.padding(8.dp))
-                                    Text("▶", color = Violet, modifier = Modifier.clickable { playTrack(track) }.padding(8.dp))
+                                    IconBtn(if (favorites.any { it.id == track.id }) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorite", tint = if (favorites.any { it.id == track.id }) Violet else Muted, iconSize = 22.dp, boxSize = 40.dp) { toggleFavorite(track) }
+                                    IconBtn(Icons.Rounded.PlaylistAdd, "Add to queue", tint = Muted, iconSize = 24.dp, boxSize = 40.dp) { addToQueue(track) }
+                                    IconBtn(Icons.Rounded.PlayArrow, "Play", tint = Violet, iconSize = 24.dp, boxSize = 40.dp) { playTrack(track, importedTracks) }
                                     Text("×", color = Muted, fontSize = 20.sp, modifier = Modifier.clickable {
                                         LocalMusicStore.delete(context, track)
                                         importedTracks = LocalMusicStore.load(context)
@@ -551,7 +613,7 @@ fun HexarhythmApp() {
                                 }
                             }
                             items(favorites, key = { "favorite_${it.id}" }) { track ->
-                                TrackRow(track, true, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) })
+                                TrackRow(track, true, { playTrack(track, favorites) }, { toggleFavorite(track) }, { addToQueue(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
                             }
                         }
                     }
@@ -561,37 +623,37 @@ fun HexarhythmApp() {
                         item {
                             Text("GOOD MUSIC, ON REPEAT.", color = Violet, fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 22.dp, top = 8.dp))
                             Text(if (recentlyPlayed.isEmpty()) "Find your\nown rhythm." else "Welcome back.", fontSize = 34.sp, lineHeight = 39.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).background(Panel, RoundedCornerShape(18.dp)).clickable { selectedTab = "Search" }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("⌕", color = Muted, fontSize = 22.sp)
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).background(Panel, RoundedCornerShape(28.dp)).clickable { selectedTab = "Search" }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Search, contentDescription = null, tint = Muted, modifier = Modifier.size(22.dp))
                                 Text("Search songs, artists, albums...", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
                             }
                         }
                         if (recentlyPlayed.isNotEmpty()) {
                             item {
-                                Text("JUMP BACK IN", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(start = 22.dp, top = 16.dp, bottom = 10.dp))
+                                Text("Jump back in", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 22.dp, top = 16.dp, bottom = 10.dp))
                                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                     items(recentlyPlayed.take(10), key = { "recent_${it.id}" }) { track ->
-                                        DiscoveryTrackCard(track) { playTrack(track) }
+                                        DiscoveryTrackCard(track, { playTrack(track, recentlyPlayed.take(10)) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
                                     }
                                 }
                             }
                         }
                         if (personalizedTracks.isNotEmpty() && preferredGenre != null) {
                             item {
-                                Text("MADE FOR YOUR ROTATION", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(start = 22.dp, top = 22.dp, bottom = 4.dp))
+                                Text("Made for your rotation", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 22.dp, top = 22.dp, bottom = 4.dp))
                                 Text("More ${preferredGenre} based on your listening", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 22.dp, bottom = 10.dp))
                                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                     items(personalizedTracks, key = { "personal_${it.id}" }) { track ->
-                                        DiscoveryTrackCard(track) { playTrack(track) }
+                                        DiscoveryTrackCard(track, { playTrack(track, personalizedTracks) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
                                     }
                                 }
                             }
                         }
                         item {
-                            Text("TRENDING THIS WEEK", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(start = 22.dp, top = 22.dp, bottom = 10.dp))
+                            Text("Trending this week", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 22.dp, top = 22.dp, bottom = 10.dp))
                             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                 items(trendingTracks.take(20), key = { "trend_${it.id}" }) { track ->
-                                    DiscoveryTrackCard(track) { playTrack(track) }
+                                    DiscoveryTrackCard(track, { playTrack(track, trendingTracks.take(20)) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
                                 }
                             }
                             if (trendingLoading) {
@@ -613,130 +675,161 @@ fun HexarhythmApp() {
             }
             if (selectedTrack != null && isPlayerExpanded) {
                 val track = selectedTrack!!
-                Column(
-                    modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    if (showLyrics) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("BACK TO PLAYER", color = Violet, fontSize = 11.sp, modifier = Modifier.clickable { showLyrics = false }.padding(10.dp))
-                            Spacer(Modifier.weight(1f))
-                            Text("LYRICS", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp)
+                Column(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(48.dp)
+                                .semantics { contentDescription = "Minimize player" }
+                                .clickable { isPlayerExpanded = false; showLyrics = false },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = Color.White, modifier = Modifier.size(34.dp))
                         }
-                        Text(track.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        Text(track.artist, color = Muted, fontSize = 13.sp)
-                        when {
-                            lyricsLoading -> Text("Finding lyrics...", color = Muted, modifier = Modifier.padding(24.dp))
-                            lyrics == null -> Text(
-                                "Lyrics are not available yet. TAP TO TRY AGAIN",
-                                color = Muted,
-                                modifier = Modifier.clickable { lyricsRetry++ }.padding(24.dp)
-                            )
-                            else -> {
-                                if (!lyrics!!.isSynced) {
-                                    Text("UNSYNCED LYRICS", color = Violet, fontSize = 10.sp, modifier = Modifier.padding(8.dp))
+                        if (showLyrics) {
+                            Text("BACK TO PLAYER", color = Violet, fontSize = 11.sp, modifier = Modifier.clickable { showLyrics = false }.padding(10.dp))
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (showLyrics) {
+                            Text("LYRICS", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.padding(end = 12.dp))
+                        }
+                    }
+                    if (showLyrics) {
+                        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(track.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(track.artist, color = Muted, fontSize = 13.sp, maxLines = 1)
+                            when {
+                                lyricsLoading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Text("Finding lyrics...", color = Muted)
                                 }
-                                LazyColumn(state = lyricsListState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 24.dp)) {
-                                    items(lyrics!!.lines.size) { index ->
-                                        val line = lyrics!!.lines[index]
-                                        val active = lyrics!!.isSynced && index == activeLyricIndex
-                                        Text(
-                                            line.text,
-                                            color = if (active) Color.White else Muted,
-                                            fontSize = if (active) 23.sp else 18.sp,
-                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                            lineHeight = if (active) 31.sp else 27.sp,
-                                            modifier = Modifier.fillMaxWidth().clickable {
-                                                if (lyrics!!.isSynced) {
-                                                    player?.seekTo(line.timestampMs)
-                                                    playbackPosition = line.timestampMs
-                                                }
-                                            }.padding(vertical = 10.dp)
-                                        )
+                                lyrics == null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        "Lyrics are not available yet. TAP TO TRY AGAIN",
+                                        color = Muted,
+                                        modifier = Modifier.clickable { lyricsRetry++ }.padding(24.dp)
+                                    )
+                                }
+                                else -> {
+                                    if (!lyrics!!.isSynced) {
+                                        Text("UNSYNCED LYRICS", color = Violet, fontSize = 10.sp, modifier = Modifier.padding(8.dp))
+                                    }
+                                    LazyColumn(state = lyricsListState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 24.dp)) {
+                                        items(lyrics!!.lines.size) { index ->
+                                            val line = lyrics!!.lines[index]
+                                            val active = lyrics!!.isSynced && index == activeLyricIndex
+                                            Text(
+                                                line.text,
+                                                color = if (active) Color.White else Muted,
+                                                fontSize = if (active) 23.sp else 18.sp,
+                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                lineHeight = if (active) 31.sp else 27.sp,
+                                                modifier = Modifier.fillMaxWidth().clickable {
+                                                    if (lyrics!!.isSynced) {
+                                                        player?.seekTo(line.timestampMs)
+                                                        playbackPosition = line.timestampMs
+                                                    }
+                                                }.padding(vertical = 10.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                            Text("PREV", color = Color.White, fontSize = 12.sp, modifier = Modifier.clickable { player?.seekToPreviousMediaItem() }.padding(12.dp))
-                            Text(if (isPlaying) "PAUSE" else "PLAY", color = Violet, fontSize = 12.sp, modifier = Modifier.clickable {
-                                if (isPlaying) player?.pause() else player?.play()
-                                isPlaying = !isPlaying
-                            }.padding(12.dp))
-                            Text("NEXT", color = Color.White, fontSize = 12.sp, modifier = Modifier.clickable { player?.seekToNextMediaItem() }.padding(12.dp))
+                            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                IconBtn(Icons.Rounded.SkipPrevious, "Previous", iconSize = 30.dp, boxSize = 52.dp) { player?.seekToPreviousMediaItem() }
+                                IconBtn(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (isPlaying) "Pause" else "Play", tint = Violet, iconSize = 36.dp, boxSize = 56.dp) {
+                                    if (isPlaying) player?.pause() else player?.play()
+                                    isPlaying = !isPlaying
+                                }
+                                IconBtn(Icons.Rounded.SkipNext, "Next", iconSize = 30.dp, boxSize = 52.dp) { player?.seekToNextMediaItem() }
+                            }
                         }
                     } else {
-                    Spacer(Modifier.height(24.dp))
-                    if (track.artworkUrl != null) {
-                        AsyncImage(
-                            model = track.artworkUrl,
-                            contentDescription = "Album artwork",
-                            modifier = Modifier.width(artworkWidth).aspectRatio(1f).background(Panel, RoundedCornerShape(24.dp))
-                        )
-                    } else {
-                        Box(
-                            Modifier.fillMaxWidth(0.82f).aspectRatio(1f).background(
-                                Brush.linearGradient(listOf(Color(0xFF392B65), Color(0xFF172D3D))),
-                                RoundedCornerShape(24.dp)
-                            ),
-                            contentAlignment = Alignment.Center
-                        ) { Text("♫", fontSize = 82.sp, color = Color.White) }
+                        Column(
+                            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            if (track.artworkUrl != null) {
+                                AsyncImage(
+                                    model = track.artworkUrl,
+                                    contentDescription = "Album artwork",
+                                    modifier = Modifier.size(artworkWidth).background(Panel, RoundedCornerShape(24.dp))
+                                )
+                            } else {
+                                Box(
+                                    Modifier.size(artworkWidth).background(
+                                        Brush.linearGradient(listOf(Color(0xFF3A1F7A), Color(0xFF12081F))),
+                                        RoundedCornerShape(24.dp)
+                                    ),
+                                    contentAlignment = Alignment.Center
+                                ) { Text("♫", fontSize = 82.sp, color = Color.White) }
+                            }
+                            Spacer(Modifier.height(20.dp))
+                            Text(track.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(track.artist, color = Muted, fontSize = 15.sp, maxLines = 1)
+                            Spacer(Modifier.height(12.dp))
+                            Slider(
+                                value = if (playbackDuration > 0L) playbackPosition.coerceAtMost(playbackDuration).toFloat() else 0f,
+                                onValueChange = { playbackPosition = it.toLong() },
+                                onValueChangeFinished = { player?.seekTo(playbackPosition) },
+                                valueRange = 0f..(playbackDuration.coerceAtLeast(1L).toFloat())
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(formatPlaybackTime(playbackPosition), color = Muted, fontSize = 11.sp)
+                                Text(formatPlaybackTime(playbackDuration), color = Muted, fontSize = 11.sp)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconBtn(Icons.Rounded.Shuffle, "Shuffle", tint = if (shuffleEnabled) Violet else Muted, iconSize = 24.dp) {
+                                    val next = !shuffleEnabled
+                                    player?.shuffleModeEnabled = next
+                                    shuffleEnabled = next
+                                }
+                                IconBtn(Icons.Rounded.SkipPrevious, "Previous", iconSize = 38.dp, boxSize = 56.dp) { player?.seekToPreviousMediaItem() }
+                                Box(
+                                    Modifier.size(70.dp).clip(CircleShape).background(Violet).clickable {
+                                        if (isPlaying) player?.pause() else player?.play()
+                                        isPlaying = !isPlaying
+                                    },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = if (isPlaying) "Pause" else "Play", tint = Ink, modifier = Modifier.size(42.dp))
+                                }
+                                IconBtn(Icons.Rounded.SkipNext, "Next", iconSize = 38.dp, boxSize = 56.dp) { player?.seekToNextMediaItem() }
+                                IconBtn(
+                                    if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                                    "Repeat",
+                                    tint = if (repeatMode == Player.REPEAT_MODE_OFF) Muted else Violet,
+                                    iconSize = 24.dp
+                                ) {
+                                    val next = when (repeatMode) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
+                                    player?.repeatMode = next
+                                    repeatMode = next
+                                }
+                            }
+                            Row(
+                                Modifier.padding(top = 6.dp).clip(RoundedCornerShape(18.dp)).clickable { showCrossfadeControls = true }.padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.Tune, contentDescription = null, tint = if (crossfadeEnabled) Violet else Muted, modifier = Modifier.size(20.dp))
+                                Text(if (crossfadeEnabled) "CROSSFADE · ${crossfadeSeconds.toInt()}s" else "CROSSFADE OFF", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp))
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "LYRICS",
+                                color = Violet,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.background(Panel, RoundedCornerShape(18.dp))
+                                    .clickable { showLyrics = true }
+                                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                            )
+                            Spacer(Modifier.height(16.dp))
+                        }
                     }
-                    Spacer(Modifier.height(26.dp))
-                    Text(track.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text(track.artist, color = Muted, fontSize = 15.sp, maxLines = 1)
-                    Spacer(Modifier.height(20.dp))
-                    Slider(
-                        value = if (playbackDuration > 0L) playbackPosition.coerceAtMost(playbackDuration).toFloat() else 0f,
-                        onValueChange = { playbackPosition = it.toLong() },
-                        onValueChangeFinished = { player?.seekTo(playbackPosition) },
-                        valueRange = 0f..(playbackDuration.coerceAtLeast(1L).toFloat())
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(formatPlaybackTime(playbackPosition), color = Muted, fontSize = 11.sp)
-                        Text(formatPlaybackTime(playbackDuration), color = Muted, fontSize = 11.sp)
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("⏮", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable {
-                            player?.seekToPreviousMediaItem()
-                        }.padding(14.dp))
-                        Text(
-                            if (isPlaying) "Ⅱ" else "▶",
-                            color = Violet,
-                            fontSize = 38.sp,
-                            modifier = Modifier.clickable {
-                                if (isPlaying) player?.pause() else player?.play()
-                                isPlaying = !isPlaying
-                            }.padding(horizontal = 26.dp, vertical = 10.dp)
-                        )
-                        Text("⏭", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable {
-                            player?.seekToNextMediaItem()
-                        }.padding(14.dp))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                        Text("⤨", color = if (crossfadeEnabled) Violet else Muted, fontSize = 26.sp, modifier = Modifier.clickable { showCrossfadeControls = true }.padding(horizontal = 18.dp, vertical = 8.dp))
-                        Text(if (crossfadeEnabled) "CROSSFADE · ${crossfadeSeconds.toInt()}s" else "CROSSFADE OFF", color = Muted, fontSize = 10.sp, modifier = Modifier.clickable { showCrossfadeControls = true }.padding(8.dp))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "LYRICS",
-                        color = Violet,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.background(Panel, RoundedCornerShape(18.dp))
-                            .clickable { showLyrics = true }
-                            .padding(horizontal = 24.dp, vertical = 12.dp)
-                    )
-                    }
-                    Text("MINIMIZE PLAYER", color = Muted, fontSize = 10.sp, letterSpacing = 1.5.sp,
-                        modifier = Modifier.clickable { isPlayerExpanded = false; showLyrics = false }.padding(12.dp))
                 }
             }
 
@@ -769,10 +862,44 @@ fun HexarhythmApp() {
                 )
             }
 
+            menuTrack?.let { track ->
+                ModalBottomSheet(
+                    onDismissRequest = { menuTrack = null },
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    containerColor = Panel
+                ) {
+                    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (track.artworkUrl != null) {
+                                AsyncImage(model = track.artworkUrl, contentDescription = "Album artwork", modifier = Modifier.size(56.dp).background(Ink, RoundedCornerShape(10.dp)))
+                            } else {
+                                Box(Modifier.size(56.dp).background(Ink, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { Text("♫", color = Violet, fontSize = 24.sp) }
+                            }
+                            Column(Modifier.padding(start = 14.dp)) {
+                                Text(track.title, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
+                                Text(track.artist, color = Muted, fontSize = 13.sp, maxLines = 1)
+                            }
+                        }
+                        val isFav = favorites.any { it.id == track.id }
+                        listOf(
+                            "Add to queue" to { addToQueue(track) },
+                            "Play next" to { playNext(track) },
+                            (if (isFav) "Remove from favorites" else "Add to favorites") to { toggleFavorite(track) }
+                        ).forEach { (label, action) ->
+                            Text(
+                                label,
+                                fontSize = 16.sp,
+                                modifier = Modifier.fillMaxWidth().clickable { action(); menuTrack = null }.padding(horizontal = 20.dp, vertical = 16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             AnimatedVisibility(visible = selectedTrack != null && !isPlayerExpanded, enter = fadeIn(), exit = fadeOut()) {
                 selectedTrack?.let { track ->
-                    Column(Modifier.fillMaxWidth().background(Panel)) {
-                        Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0xFF30313D))) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(Panel)) {
+                        Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0xFF2A2A32))) {
                             Box(
                                 Modifier.fillMaxWidth(
                                     if (playbackDuration > 0L) (playbackPosition.toFloat() / playbackDuration).coerceIn(0f, 1f) else 0f
@@ -787,12 +914,12 @@ fun HexarhythmApp() {
                                 AsyncImage(
                                     model = track.artworkUrl,
                                     contentDescription = "Now playing artwork",
-                                    modifier = Modifier.size(44.dp).background(Color(0xFF252633), RoundedCornerShape(8.dp))
+                                    modifier = Modifier.size(44.dp).background(Panel, RoundedCornerShape(8.dp))
                                 )
                             } else {
                                 Box(
                                     Modifier.size(44.dp).background(
-                                        Brush.linearGradient(listOf(Violet, Color(0xFF315B64))),
+                                        Brush.linearGradient(listOf(Violet, VioletDeep)),
                                         RoundedCornerShape(8.dp)
                                     ),
                                     contentAlignment = Alignment.Center
@@ -802,34 +929,19 @@ fun HexarhythmApp() {
                                 Text(track.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
                                 Text(track.artist, color = Muted, fontSize = 11.sp, maxLines = 1)
                             }
-                            Text("⏮", color = Color.White, fontSize = 17.sp, modifier = Modifier.clickable {
-                                player?.seekToPreviousMediaItem()
-                            }.padding(horizontal = 5.dp, vertical = 10.dp))
-                            Text(
-                                if (isPlaying) "Ⅱ" else "▶",
-                                color = Violet,
-                                fontSize = 21.sp,
-                                modifier = Modifier.clickable {
-                                    if (isPlaying) player?.pause() else player?.play()
-                                    isPlaying = !isPlaying
-                                }.padding(horizontal = 7.dp, vertical = 8.dp)
-                            )
-                            Text("⏭", color = Color.White, fontSize = 17.sp, modifier = Modifier.clickable {
-                                player?.seekToNextMediaItem()
-                            }.padding(horizontal = 5.dp, vertical = 10.dp))
-                            Text(
-                                "⤨",
-                                color = if (crossfadeEnabled) Violet else Muted,
-                                fontSize = 20.sp,
-                                modifier = Modifier.clickable { showCrossfadeControls = true }.padding(start = 7.dp, end = 3.dp, top = 8.dp, bottom = 8.dp)
-                            )
+                            IconBtn(Icons.Rounded.SkipPrevious, "Previous", iconSize = 26.dp, boxSize = 40.dp) { player?.seekToPreviousMediaItem() }
+                            IconBtn(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (isPlaying) "Pause" else "Play", tint = Violet, iconSize = 32.dp, boxSize = 44.dp) {
+                                if (isPlaying) player?.pause() else player?.play()
+                                isPlaying = !isPlaying
+                            }
+                            IconBtn(Icons.Rounded.SkipNext, "Next", iconSize = 26.dp, boxSize = 40.dp) { player?.seekToNextMediaItem() }
                         }
                     }
                 }
             }
 
             if (!isPlayerExpanded) NavigationBar(
-                containerColor = Color(0xFF101119),
+                containerColor = Ink,
                 contentColor = Violet,
                 tonalElevation = 0.dp
             ) {
@@ -839,10 +951,16 @@ fun HexarhythmApp() {
                         selected = selected,
                         onClick = { selectedTab = tab },
                         icon = {
-                            Text(
-                                when (tab) { "Home" -> "⌂"; "Search" -> "⌕"; "Queue" -> "♫"; "Library" -> "▤"; else -> "⚙" },
-                                fontSize = 21.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                            Icon(
+                                when (tab) {
+                                    "Home" -> Icons.Rounded.Home
+                                    "Search" -> Icons.Rounded.Search
+                                    "Queue" -> Icons.Rounded.QueueMusic
+                                    "Library" -> Icons.Rounded.LibraryMusic
+                                    else -> Icons.Rounded.Settings
+                                },
+                                contentDescription = tab,
+                                modifier = Modifier.size(24.dp)
                             )
                         },
                         label = { Text(tab, fontSize = 10.sp) },
@@ -850,7 +968,7 @@ fun HexarhythmApp() {
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Violet,
                             selectedTextColor = Color.White,
-                            indicatorColor = Color(0xFF30264D),
+                            indicatorColor = Color(0xFF2A1A52),
                             unselectedIconColor = Muted,
                             unselectedTextColor = Muted
                         )
@@ -876,13 +994,14 @@ private fun formatPlaybackTime(milliseconds: Long): String {
 }
 
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DiscoveryTrackCard(track: Track, onClick: () -> Unit) {
-    Column(Modifier.width((LocalConfiguration.current.screenWidthDp.dp * 0.39f).coerceIn(132.dp, 176.dp)).clickable(onClick = onClick)) {
+private fun DiscoveryTrackCard(track: Track, onClick: () -> Unit, onLongClick: () -> Unit) {
+    Column(Modifier.width((LocalConfiguration.current.screenWidthDp.dp * 0.39f).coerceIn(132.dp, 176.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
         if (track.artworkUrl != null) {
             AsyncImage(model = track.artworkUrl, contentDescription = "Album artwork for ${track.title}", modifier = Modifier.fillMaxWidth().aspectRatio(1f).background(Panel, RoundedCornerShape(12.dp)))
         } else {
-            Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Brush.linearGradient(listOf(Color(0xFF392B65), Color(0xFF172D3D))), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Brush.linearGradient(listOf(Color(0xFF3A1F7A), Color(0xFF12081F))), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                 Text("♫", color = Color.White, fontSize = 42.sp)
             }
         }
@@ -891,10 +1010,11 @@ private fun DiscoveryTrackCard(track: Track, onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TrackRow(track: Track, isFavorite: Boolean, onClick: () -> Unit, onFavorite: () -> Unit, onQueue: () -> Unit) {
+fun TrackRow(track: Track, isFavorite: Boolean, onClick: () -> Unit, onFavorite: () -> Unit, onQueue: () -> Unit, onLongClick: (() -> Unit)? = null) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (track.artworkUrl != null) {
@@ -906,7 +1026,7 @@ fun TrackRow(track: Track, isFavorite: Boolean, onClick: () -> Unit, onFavorite:
         } else {
             Box(
                 Modifier.size(50.dp).background(
-                    Brush.linearGradient(listOf(Color(0xFF3E3565), Color(0xFF1D4950))),
+                    Brush.linearGradient(listOf(Color(0xFF3A1F7A), Color(0xFF12081F))),
                     RoundedCornerShape(12.dp)
                 ),
                 contentAlignment = Alignment.Center
@@ -923,8 +1043,23 @@ fun TrackRow(track: Track, isFavorite: Boolean, onClick: () -> Unit, onFavorite:
                 maxLines = 1
             )
         }
-        Text(if (isFavorite) "♥" else "♡", color = if (isFavorite) Violet else Muted, fontSize = 19.sp, modifier = Modifier.clickable(onClick = onFavorite).padding(horizontal = 7.dp, vertical = 8.dp))
-        Text("＋", color = Muted, fontSize = 18.sp, modifier = Modifier.clickable(onClick = onQueue).padding(horizontal = 7.dp, vertical = 8.dp))
-        Text("▶", color = Violet, fontSize = 14.sp)
+        IconBtn(if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorite", tint = if (isFavorite) Violet else Muted, iconSize = 22.dp, boxSize = 40.dp, onClick = onFavorite)
+        IconBtn(Icons.Rounded.PlaylistAdd, "Add to queue", tint = Muted, iconSize = 24.dp, boxSize = 40.dp, onClick = onQueue)
+    }
+}
+
+
+@Composable
+private fun IconBtn(
+    icon: ImageVector,
+    description: String?,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.White,
+    iconSize: Dp = 24.dp,
+    boxSize: Dp = 44.dp,
+    onClick: () -> Unit
+) {
+    Box(modifier.size(boxSize).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(iconSize))
     }
 }
