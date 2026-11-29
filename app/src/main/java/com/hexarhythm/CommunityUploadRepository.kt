@@ -12,7 +12,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.util.UUID
 
-data class CommunityProfile(val publicId: String, val username: String, val email: String, val age: Int)
+data class CommunityProfile(val publicId: String, val username: String)
 data class CommunityPublicProfile(val authUserId: String, val publicId: String, val username: String)
 
 data class CommunityTrack(
@@ -122,9 +122,9 @@ object CommunityUploadRepository {
     suspend fun loadProfile(context: Context): CommunityProfile = withContext(Dispatchers.IO) {
         val userId = currentUserId(context) ?: error("Sign in first.")
         val encoded = URLEncoder.encode(userId, "UTF-8")
-        val rows = JSONArray(request(context, "/rest/v1/hexarhythm_profiles?select=public_user_id,username,email,age&auth_user_id=eq.$encoded", authenticated = true))
+        val rows = JSONArray(request(context, "/rest/v1/hexarhythm_profiles?select=public_user_id,username&auth_user_id=eq.$encoded", authenticated = true))
         val row = rows.optJSONObject(0) ?: error("Your account profile is not ready yet. Verify your email and sign in again.")
-        CommunityProfile(row.optString("public_user_id"), row.optString("username"), row.optString("email"), row.optInt("age"))
+        CommunityProfile(row.optString("public_user_id").trim(), row.optString("username"))
     }
 
     fun signOut(context: Context) {
