@@ -4,6 +4,9 @@ import android.os.Bundle
 import android.content.ComponentName
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +26,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -232,7 +238,7 @@ fun HexarhythmApp() {
                     ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("H", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Black)
+                    Text("♫", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Black)
                 }
                 Spacer(Modifier.width(12.dp))
                 Column {
@@ -531,7 +537,8 @@ fun HexarhythmApp() {
                 }
             }
 
-            selectedTrack?.takeIf { !isPlayerExpanded }?.let { track ->
+            AnimatedVisibility(visible = selectedTrack != null && !isPlayerExpanded, enter = fadeIn(), exit = fadeOut()) {
+                selectedTrack?.let { track ->
                 Row(
                     modifier = Modifier.fillMaxWidth().background(Panel).clickable { isPlayerExpanded = true }.padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -564,24 +571,36 @@ fun HexarhythmApp() {
                         }.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
+                }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth().background(Color(0xFF101119)).padding(vertical = 13.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
+            NavigationBar(
+                containerColor = Color(0xFF101119),
+                contentColor = Violet,
+                tonalElevation = 0.dp
             ) {
                 listOf("Home", "Search", "Queue", "Library").forEach { tab ->
-                    Column(
-                        modifier = Modifier.clickable { selectedTab = tab }.padding(horizontal = 18.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            when (tab) { "Home" -> "⌂"; "Search" -> "⌕"; "Queue" -> "☷"; else -> "▤" },
-                            color = if (selectedTab == tab) Violet else Muted,
-                            fontSize = 23.sp
+                    val selected = selectedTab == tab
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = { selectedTab = tab },
+                        icon = {
+                            Text(
+                                when (tab) { "Home" -> "⌂"; "Search" -> "⌕"; "Queue" -> "♫"; else -> "▤" },
+                                fontSize = 21.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                            )
+                        },
+                        label = { Text(tab, fontSize = 10.sp) },
+                        alwaysShowLabel = true,
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Violet,
+                            selectedTextColor = Color.White,
+                            indicatorColor = Color(0xFF30264D),
+                            unselectedIconColor = Muted,
+                            unselectedTextColor = Muted
                         )
-                        Text(tab, color = if (selectedTab == tab) Color.White else Muted, fontSize = 10.sp)
-                    }
+                    )
                 }
             }
         }
