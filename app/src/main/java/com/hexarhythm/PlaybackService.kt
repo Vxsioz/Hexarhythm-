@@ -117,7 +117,7 @@ class PlaybackService : MediaSessionService() {
             .setEnableAudioFloatOutput(true)
             .setEnableDecoderFallback(true)
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(30_000, 90_000, 1_500, 3_000)
+            .setBufferDurationsMs(20_000, 60_000, 1_500, 3_000)
             .build()
         return ExoPlayer.Builder(this, renderers)
             .setLoadControl(loadControl)
