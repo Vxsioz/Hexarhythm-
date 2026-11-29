@@ -32,7 +32,13 @@ object CommunityUploadRepository {
     private const val PREFS = "community_upload_auth"
     private const val ACCESS_TOKEN = "access_token"
     private const val USER_ID = "user_id"
-    internal val baseUrl: String get() = BuildConfig.SUPABASE_URL.trimEnd('/')
+    internal val baseUrl: String
+        get() {
+            val configured = Uri.parse(BuildConfig.SUPABASE_URL.trim())
+            val scheme = configured.scheme ?: ""
+            val authority = configured.encodedAuthority ?: ""
+            return if (scheme.isNotBlank() && authority.isNotBlank()) "$scheme://$authority" else ""
+        }
     private val apiKey: String get() = BuildConfig.SUPABASE_ANON_KEY
     val isConfigured: Boolean get() = baseUrl.startsWith("https://") && apiKey.isNotBlank()
     fun currentUserId(context: Context): String? =
@@ -69,8 +75,12 @@ object CommunityUploadRepository {
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (status !in 200..299) {
-                val message = runCatching { JSONObject(response).optString("message").ifBlank { JSONObject(response).optString("msg") } }.getOrNull()
-                throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "Server request failed ($status).")
+                val message = runCatching {
+                    val json = JSONObject(response)
+                    listOf("message", "msg", "error_description", "error", "hint")
+                        .firstNotNullOfOrNull { key -> json.optString(key).takeIf { it.isNotBlank() && it != "null" } }
+                }.getOrNull()
+                throw IllegalStateException(message ?: "Server request failed ($status). Check the Supabase project URL and API key.")
             }
             return response
         } finally {
