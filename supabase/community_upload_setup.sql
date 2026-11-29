@@ -183,12 +183,24 @@ for each row execute function public.create_hexarhythm_profile();
 
 
 -- Public profile directory exposes only public identifiers and usernames.
--- Email, age, terms acceptance and authentication identifiers are never included in this view.
+-- The view uses caller permissions and the underlying table's RLS policy.
 alter table public.community_tracks
   add column if not exists profile_visible boolean not null default true,
   add column if not exists plays_count integer not null default 0 check (plays_count >= 0);
 
+revoke select on public.hexarhythm_profiles from authenticated;
+grant select (auth_user_id, public_user_id, username)
+on public.hexarhythm_profiles to authenticated;
+
+drop policy if exists "Authenticated users can view public profile directory"
+on public.hexarhythm_profiles;
+create policy "Authenticated users can view public profile directory"
+on public.hexarhythm_profiles
+for select to authenticated
+using (true);
+
 create or replace view public.hexarhythm_public_profiles
+with (security_invoker = true)
 as
 select auth_user_id, public_user_id, username
 from public.hexarhythm_profiles;
