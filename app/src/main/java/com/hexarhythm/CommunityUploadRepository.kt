@@ -13,6 +13,7 @@ import java.net.URLEncoder
 import java.util.UUID
 
 data class CommunityProfile(val publicId: String, val username: String, val email: String, val age: Int)
+data class CommunityPublicProfile(val authUserId: String, val publicId: String, val username: String)
 
 data class CommunityTrack(
     val id: String,
@@ -130,13 +131,15 @@ object CommunityUploadRepository {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
     }
 
-    suspend fun searchPublicProfiles(context: Context, query: String): List<CommunityProfile> = withContext(Dispatchers.IO) {
-        val q = URLEncoder.encode(query.trim(), "UTF-8")
-        val rows = JSONArray(request(context, "/rest/v1/hexarhythm_public_profiles?select=auth_user_id,public_user_id,username&username=ilike.*$q*&order=username.asc&limit=20", authenticated = true))
+    suspend fun searchPublicProfiles(context: Context, query: String): List<CommunityPublicProfile> = withContext(Dispatchers.IO) {
+        val safeQuery = query.trim().filter { it.isLetterOrDigit() || it in "_.-" }.take(24)
+        require(safeQuery.length >= 2) { "Enter at least two letters or digits." }
+        val q = URLEncoder.encode(safeQuery, "UTF-8")
+        val rows = JSONArray(request(context, "/rest/v1/hexarhythm_public_profiles?select=auth_user_id,public_user_id,username&or=(username.ilike.*$q*,public_user_id.eq.$q)&order=username.asc&limit=20", authenticated = true))
         buildList {
             for (i in 0 until rows.length()) {
                 val row = rows.optJSONObject(i) ?: continue
-                add(CommunityProfile(row.optString("public_user_id"), row.optString("username"), "", 0).copy(publicId = row.optString("auth_user_id")))
+                add(CommunityPublicProfile(row.optString("auth_user_id"), row.optString("public_user_id").trim(), row.optString("username")))
             }
         }
     }

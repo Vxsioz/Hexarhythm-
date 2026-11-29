@@ -78,7 +78,7 @@ fun CommunityUploadScreen(
     var reportingTrack by remember { mutableStateOf<CommunityTrack?>(null) }
     var reportReason by remember { mutableStateOf("Copyright or unauthorized content") }
     var profileSearch by remember { mutableStateOf("") }
-    var profileResults by remember { mutableStateOf<List<CommunityProfile>>(emptyList()) }
+    var profileResults by remember { mutableStateOf<List<CommunityPublicProfile>>(emptyList()) }
     var viewedProfile by remember { mutableStateOf<CommunityProfile?>(null) }
     var viewedTracks by remember { mutableStateOf<List<CommunityTrack>>(emptyList()) }
     var ownProfileTracks by remember { mutableStateOf<List<CommunityTrack>>(emptyList()) }
@@ -331,14 +331,14 @@ fun CommunityUploadScreen(
                     profileResults.forEach { result ->
                         Row(Modifier.fillMaxWidth().clickable {
                             scope.launch {
-                                runCatching { CommunityUploadRepository.loadProfileUploads(context, result.publicId) }
+                                runCatching { CommunityUploadRepository.loadProfileUploads(context, result.authUserId) }
                                     .onSuccess { viewedProfile = result; viewedTracks = it }
                                     .onFailure { error = it.message ?: "Could not open profile." }
                             }
                         }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("@${result.username}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                Text("ID ${result.email}", color = UploadMuted, fontSize = 10.sp)
+                                Text("ID ${result.publicId}", color = UploadMuted, fontSize = 10.sp)
                             }
                             Text("VIEW", color = UploadViolet, fontSize = 11.sp)
                         }

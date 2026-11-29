@@ -189,7 +189,6 @@ alter table public.community_tracks
   add column if not exists plays_count integer not null default 0 check (plays_count >= 0);
 
 create or replace view public.hexarhythm_public_profiles
-with (security_invoker = true)
 as
 select auth_user_id, public_user_id, username
 from public.hexarhythm_profiles;
