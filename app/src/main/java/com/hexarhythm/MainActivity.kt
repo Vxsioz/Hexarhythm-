@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -420,7 +421,7 @@ fun HexarhythmApp() {
                     }
                 }
                 else -> {
-                    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 18.dp)) {
+                    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 22.dp)) {
                         item {
                             Text("GOOD MUSIC, ON REPEAT.", color = Violet, fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 22.dp, top = 8.dp))
                             Text(if (recentlyPlayed.isEmpty()) "Find your\nown rhythm." else "Welcome back.", fontSize = 34.sp, lineHeight = 39.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
@@ -431,20 +432,23 @@ fun HexarhythmApp() {
                         }
                         if (recentlyPlayed.isNotEmpty()) {
                             item {
-                                Text("MADE FOR YOUR ROTATION", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(start = 22.dp, top = 16.dp, bottom = 8.dp))
-                            }
-                            items(recentlyPlayed.take(8), key = { "recent_${it.id}" }) { track ->
-                                TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) })
+                                Text("JUMP BACK IN", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(start = 22.dp, top = 16.dp, bottom = 10.dp))
+                                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    items(recentlyPlayed.take(10), key = { "recent_${it.id}" }) { track ->
+                                        DiscoveryTrackCard(track) { playTrack(track) }
+                                    }
+                                }
                             }
                         }
                         item {
-                            Text("TRENDING ON AUDIUS", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(start = 22.dp, top = 18.dp, bottom = 8.dp))
-                        }
-                        items(trendingTracks.take(15), key = { "trend_${it.id}" }) { track ->
-                            TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) })
-                        }
-                        if (trendingTracks.isEmpty()) {
-                            item { Text("Loading trending tracks...", color = Muted, modifier = Modifier.padding(22.dp)) }
+                            Text("TRENDING THIS WEEK", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(start = 22.dp, top = 22.dp, bottom = 10.dp))
+                            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                items(trendingTracks.take(20), key = { "trend_${it.id}" }) { track ->
+                                    DiscoveryTrackCard(track) { playTrack(track) }
+                                }
+                            }
+                            if (trendingTracks.isEmpty()) Text("Loading trending tracks...", color = Muted, modifier = Modifier.padding(22.dp))
+                            Text("Explore more music in Search.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp).clickable { selectedTab = "Search" })
                         }
                     }
                 }
@@ -683,6 +687,22 @@ fun HexarhythmApp() {
 private fun formatPlaybackTime(milliseconds: Long): String {
     val totalSeconds = (milliseconds.coerceAtLeast(0L) / 1000L).toInt()
     return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
+}
+
+
+@Composable
+private fun DiscoveryTrackCard(track: Track, onClick: () -> Unit) {
+    Column(Modifier.width(148.dp).clickable(onClick = onClick)) {
+        if (track.artworkUrl != null) {
+            AsyncImage(model = track.artworkUrl, contentDescription = "Album artwork for ${track.title}", modifier = Modifier.fillMaxWidth().aspectRatio(1f).background(Panel, RoundedCornerShape(12.dp)))
+        } else {
+            Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Brush.linearGradient(listOf(Color(0xFF392B65), Color(0xFF172D3D))), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                Text("♫", color = Color.White, fontSize = 42.sp)
+            }
+        }
+        Text(track.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 8.dp))
+        Text(track.artist, fontSize = 11.sp, color = Muted, maxLines = 1)
+    }
 }
 
 @Composable
