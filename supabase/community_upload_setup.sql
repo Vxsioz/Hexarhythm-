@@ -158,7 +158,7 @@ begin
   if coalesce(profile_data->>'terms_accepted', 'false') <> 'true' then
     raise exception 'Terms acceptance is required';
   end if;
-  if coalesce(new.email, '') !~* '^[A-Z0-9._%+-]+@gmail\\.com$' then
+  if coalesce(new.email, '') !~* '^[A-Z0-9._%+-]+@gmail[.]com$' then
     raise exception 'A Gmail address is required';
   end if;
   assigned_id := lpad(nextval('public.hexarhythm_public_id_seq')::text, 4, '0');
