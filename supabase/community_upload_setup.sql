@@ -38,8 +38,9 @@ on public.community_tracks for delete to authenticated
 using (auth.uid() = uploader_id);
 
 drop policy if exists "Anyone can read star rows" on public.community_track_stars;
-create policy "Anyone can read star rows"
-on public.community_track_stars for select using (true);
+drop policy if exists "Users can read their own stars" on public.community_track_stars;
+create policy "Users can read their own stars"
+on public.community_track_stars for select to authenticated using (auth.uid() = user_id);
 
 drop policy if exists "Users can star as themselves" on public.community_track_stars;
 create policy "Users can star as themselves"
