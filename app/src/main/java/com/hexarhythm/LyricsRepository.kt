@@ -3,8 +3,9 @@ package com.hexarhythm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
-import java.net.URLEncoder
 import java.net.URL
+import java.net.URLEncoder
+import org.json.JSONArray
 import org.json.JSONObject
 
 data class LyricLine(
@@ -18,14 +19,79 @@ data class TrackLyrics(
 )
 
 object LyricsRepository {
-    private const val BASE_URL = "https://lrclib.net/api/get"
+    private const val BASE_URL = "https://lrclib.net/api"
 
     suspend fun findLyrics(track: Track): TrackLyrics? = withContext(Dispatchers.IO) {
-        val trackName = URLEncoder.encode(track.title, "UTF-8")
-        val artistName = URLEncoder.encode(track.artist, "UTF-8")
+        val trackName = encode(track.title)
+        val artistName = encode(track.artist)
         val duration = track.durationSeconds.coerceAtLeast(0)
-        val url = "$BASE_URL?track_name=$trackName&artist_name=$artistName&duration=$duration"
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+
+        val exactUrl = "$BASE_URL/get?track_name=$trackName&artist_name=$artistName&duration=$duration"
+        val exactLyrics = requestObject(exactUrl)?.let(::toTrackLyrics)
+        if (exactLyrics != null) return@withContext exactLyrics
+
+        val searchUrl = "$BASE_URL/search?track_name=$trackName&artist_name=$artistName"
+        val matches = requestArray(searchUrl) ?: return@withContext null
+        val targetTitle = normalize(track.title)
+        val targetArtist = normalize(track.artist)
+
+        val candidates = (0 until matches.length()).mapNotNull { matches.optJSONObject(it) }
+        val bestMatch = candidates
+            .filter { candidate ->
+                val candidateTitle = normalize(candidate.optString("trackName"))
+                candidateTitle == targetTitle ||
+                    (candidateTitle.isNotBlank() && targetTitle.isNotBlank() &&
+                        (candidateTitle.contains(targetTitle) || targetTitle.contains(candidateTitle)))
+            }
+            .maxByOrNull { candidate ->
+                val candidateArtist = normalize(candidate.optString("artistName"))
+                val titleScore = if (normalize(candidate.optString("trackName")) == targetTitle) 4 else 2
+                val artistScore = if (candidateArtist == targetArtist) 4
+                    else if (candidateArtist.contains(targetArtist) || targetArtist.contains(candidateArtist)) 2 else 0
+                val candidateDuration = candidate.optDouble("duration", -1.0)
+                val durationScore = if (duration > 0 && candidateDuration > 0) {
+                    (3.0 - kotlin.math.abs(candidateDuration - duration) / 10.0).coerceAtLeast(0.0)
+                } else 0.0
+                titleScore + artistScore + durationScore
+            }
+
+        bestMatch?.let(::toTrackLyrics)
+    }
+
+    private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
+
+    private fun normalize(value: String): String = value
+        .lowercase()
+        .replace(Regex("[^a-z0-9]+"), " ")
+        .trim()
+        .replace(Regex("\\s+"), " ")
+
+    private fun requestObject(url: String): JSONObject? {
+        val connection = openConnection(url)
+        return try {
+            if (connection.responseCode !in 200..299) return null
+            JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun requestArray(url: String): JSONArray? {
+        val connection = openConnection(url)
+        return try {
+            if (connection.responseCode !in 200..299) return null
+            JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun openConnection(url: String): HttpURLConnection =
+        (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 10000
             readTimeout = 15000
@@ -33,25 +99,19 @@ object LyricsRepository {
             setRequestProperty("User-Agent", "Hexarhythm/0.1.0 (Android)")
         }
 
-        try {
-            if (connection.responseCode !in 200..299) return@withContext null
-            val body = connection.inputStream.bufferedReader().use { it.readText() }
-            val json = JSONObject(body)
-            val synced = json.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }
-            if (synced != null) {
-                val parsed = parseLrc(synced)
-                if (parsed.isNotEmpty()) return@withContext TrackLyrics(parsed, true)
-            }
-
-            val plain = json.optString("plainLyrics").takeIf { it.isNotBlank() && it != "null" }
-                ?: return@withContext null
-            val plainLines = plain.lines().filter { it.isNotBlank() }.mapIndexed { index, line ->
-                LyricLine(index * 4000L, line.trim())
-            }
-            TrackLyrics(plainLines, false)
-        } finally {
-            connection.disconnect()
+    private fun toTrackLyrics(json: JSONObject): TrackLyrics? {
+        val synced = json.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }
+        if (synced != null) {
+            val parsed = parseLrc(synced)
+            if (parsed.isNotEmpty()) return TrackLyrics(parsed, true)
         }
+
+        val plain = json.optString("plainLyrics").takeIf { it.isNotBlank() && it != "null" }
+            ?: return null
+        val plainLines = plain.lines().filter { it.isNotBlank() }.mapIndexed { index, line ->
+            LyricLine(index * 4000L, line.trim())
+        }
+        return plainLines.takeIf { it.isNotEmpty() }?.let { TrackLyrics(it, false) }
     }
 
     private fun parseLrc(source: String): List<LyricLine> {
