@@ -40,6 +40,7 @@ object CommunityUploadRepository {
             return if (scheme.isNotBlank() && authority.isNotBlank()) "$scheme://$authority" else ""
         }
     private val apiKey: String get() = BuildConfig.SUPABASE_ANON_KEY
+    private const val AUTH_REDIRECT = "hexarhythm://auth/callback"
     val isConfigured: Boolean get() = baseUrl.startsWith("https://") && apiKey.isNotBlank()
     fun currentUserId(context: Context): String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(USER_ID, null)
@@ -90,7 +91,7 @@ object CommunityUploadRepository {
 
     suspend fun signIn(context: Context, email: String, password: String, createAccount: Boolean, username: String = "", age: Int = 0, termsAccepted: Boolean = false): String =
         withContext(Dispatchers.IO) {
-            val path = if (createAccount) "/auth/v1/signup" else "/auth/v1/token?grant_type=password"
+            val path = if (createAccount) "/auth/v1/signup?redirect_to=" + URLEncoder.encode(AUTH_REDIRECT, "UTF-8") else "/auth/v1/token?grant_type=password"
             val payload = JSONObject().put("email", email.trim()).put("password", password)
             if (createAccount) payload.put("data", JSONObject().put("username", username.trim()).put("age", age).put("terms_accepted", termsAccepted).put("terms_accepted_at", java.time.Instant.now().toString()))
             val body = payload.toString().toByteArray()
@@ -108,6 +109,12 @@ object CommunityUploadRepository {
                 .putString(ACCESS_TOKEN, accessToken).putString(USER_ID, userId).apply()
             userId
         }
+
+    suspend fun resendSignupVerification(context: Context, email: String) = withContext(Dispatchers.IO) {
+        require(email.trim().endsWith("@gmail.com", ignoreCase = true)) { "Enter the Gmail address used to create your account." }
+        val payload = JSONObject().put("type", "signup").put("email", email.trim()).put("options", JSONObject().put("emailRedirectTo", AUTH_REDIRECT)).toString().toByteArray()
+        request(context, "/auth/v1/resend", "POST", payload)
+    }
 
     suspend fun loadProfile(context: Context): CommunityProfile = withContext(Dispatchers.IO) {
         val userId = currentUserId(context) ?: error("Sign in first.")

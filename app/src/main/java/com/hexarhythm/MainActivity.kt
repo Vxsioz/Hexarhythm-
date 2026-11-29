@@ -2,6 +2,8 @@ package com.hexarhythm
 
 import android.app.Activity
 import android.os.Bundle
+import android.content.Intent
+import android.widget.Toast
 import android.content.ComponentName
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -122,6 +124,7 @@ private val VioletDeep = Color(0xFF4B2A9B)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleAuthRedirect(intent)
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -147,6 +150,18 @@ class MainActivity : ComponentActivity() {
             ) {
                 HexarhythmApp()
             }
+        }
+    }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAuthRedirect(intent)
+    }
+
+    private fun handleAuthRedirect(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme == "hexarhythm" && uri.host == "auth" && uri.path == "/callback") {
+            Toast.makeText(this, "Email confirmed. Return to Upload and sign in.", Toast.LENGTH_LONG).show()
         }
     }
 }

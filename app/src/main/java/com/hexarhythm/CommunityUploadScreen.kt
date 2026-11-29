@@ -58,6 +58,8 @@ fun CommunityUploadScreen(
     var profile by remember { mutableStateOf<CommunityProfile?>(null) }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var pendingVerificationEmail by remember { mutableStateOf<String?>(null) }
+    var resendCooldown by remember { mutableIntStateOf(0) }
     var policyPage by remember { mutableStateOf<String?>(null) }
     var title by remember { mutableStateOf("") }
     var artist by remember { mutableStateOf("") }
@@ -103,6 +105,13 @@ fun CommunityUploadScreen(
                     else -> null
                 }
             }
+        }
+    }
+
+    LaunchedEffect(resendCooldown) {
+        if (resendCooldown > 0) {
+            kotlinx.coroutines.delay(1000)
+            resendCooldown -= 1
         }
     }
 
@@ -223,7 +232,18 @@ fun CommunityUploadScreen(
                             scope.launch {
                                 busy = true; error = null; message = null
                                 runCatching { CommunityUploadRepository.signIn(context, email, password, createAccount, username, ageText.toIntOrNull() ?: 0, termsAccepted) }
-                                    .onSuccess { message = if (createAccount) "Account created. Verify the link sent to your Gmail, then sign in." else "Signed in."; refreshFeed() }
+                                    .onSuccess {
+                                        if (createAccount) {
+                                            pendingVerificationEmail = email.trim()
+                                            createAccount = false
+                                            resendCooldown = 60
+                                            message = "Account created. Check your Gmail and confirm within 60 seconds. You can request another link if it expires."
+                                        } else {
+                                            pendingVerificationEmail = null
+                                            message = "Signed in."
+                                        }
+                                        refreshFeed()
+                                    }
                                     .onFailure { error = it.message ?: "Authentication failed." }
                                 busy = false
                             }
@@ -233,6 +253,27 @@ fun CommunityUploadScreen(
                     ) { Text(if (busy) "PLEASE WAIT..." else if (createAccount) "CREATE ACCOUNT" else "SIGN IN", fontWeight = FontWeight.Bold) }
                     TextButton(onClick = { createAccount = !createAccount }) {
                         Text(if (createAccount) "Already have an account? Sign in" else "New here? Create an account", color = UploadViolet)
+                    }
+                    if (pendingVerificationEmail != null && !createAccount) {
+                        Text("Waiting for confirmation: " + pendingVerificationEmail.orEmpty(), color = UploadMuted, fontSize = 11.sp)
+                        TextButton(
+                            enabled = !busy && resendCooldown == 0,
+                            onClick = {
+                                scope.launch {
+                                    busy = true
+                                    error = null
+                                    runCatching { CommunityUploadRepository.resendSignupVerification(context, pendingVerificationEmail.orEmpty()) }
+                                        .onSuccess {
+                                            resendCooldown = 60
+                                            message = "A new confirmation email has been sent. The previous link may no longer work."
+                                        }
+                                        .onFailure { error = it.message ?: "Could not resend the confirmation email." }
+                                    busy = false
+                                }
+                            }
+                        ) {
+                            Text(if (resendCooldown > 0) "RESEND IN " + resendCooldown + "s" else "RESEND VERIFICATION EMAIL", color = UploadViolet)
+                        }
                     }
                 }
             }
