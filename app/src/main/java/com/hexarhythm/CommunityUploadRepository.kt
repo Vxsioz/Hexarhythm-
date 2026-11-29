@@ -88,10 +88,12 @@ object CommunityUploadRepository {
             val accessToken = response.optString("access_token")
             val user = response.optJSONObject("user") ?: response
             val userId = user.optString("id")
-            if (accessToken.isBlank() || userId.isBlank()) {
-                if (createAccount) throw IllegalStateException("Account created. Check your email if confirmation is enabled, then sign in.")
+            if (userId.isBlank()) throw IllegalStateException("Authentication did not return an account.")
+            if (accessToken.isBlank()) {
+                if (createAccount) return@withContext userId
                 throw IllegalStateException("Sign-in did not return a session.")
             }
+            if (user.optString("email_confirmed_at").isBlank()) throw IllegalStateException("Verify the link sent to your Gmail before signing in.")
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putString(ACCESS_TOKEN, accessToken).putString(USER_ID, userId).apply()
             userId

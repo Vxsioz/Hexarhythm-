@@ -66,7 +66,7 @@ fun CommunityUploadScreen(
     var reportingTrack by remember { mutableStateOf<CommunityTrack?>(null) }
     var reportReason by remember { mutableStateOf("Copyright or unauthorized content") }
     val currentUserId = CommunityUploadRepository.currentUserId(context)
-    val signedIn = currentUserId != null
+    val signedIn = currentUserId != null && profile != null
 
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -103,8 +103,10 @@ fun CommunityUploadScreen(
                 .onSuccess { feed = it; error = null }
                 .onFailure { error = it.message ?: "Could not load community uploads." }
             if (CommunityUploadRepository.currentUserId(context) != null) {
+                profile = runCatching { CommunityUploadRepository.loadProfile(context) }.getOrNull()
                 starred = runCatching { CommunityUploadRepository.loadStarredIds(context) }.getOrDefault(emptySet())
             } else {
+                profile = null
                 starred = emptySet()
             }
             busy = false
@@ -196,6 +198,8 @@ fun CommunityUploadScreen(
                     }
                 }
             }
+        } else if (currentUserId != null && profile == null) {
+            item { Text("Loading verified account profile…", color = UploadMuted) }
         } else {
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -203,7 +207,7 @@ fun CommunityUploadScreen(
                         Text("Signed in", color = UploadViolet, fontWeight = FontWeight.SemiBold)
                         profile?.let { Text("@${it.username} · ID ${it.publicId}", color = UploadMuted, fontSize = 11.sp) }
                     }
-                    TextButton(onClick = { CommunityUploadRepository.signOut(context); refreshFeed() }) { Text("SIGN OUT", color = UploadMuted) }
+                    TextButton(onClick = { CommunityUploadRepository.signOut(context); profile = null; refreshFeed() }) { Text("SIGN OUT", color = UploadMuted) }
                 }
                 Column(Modifier.fillMaxWidth().background(UploadPanel, RoundedCornerShape(18.dp)).padding(16.dp)) {
                     Text("Share a track", fontWeight = FontWeight.Bold, fontSize = 17.sp)
