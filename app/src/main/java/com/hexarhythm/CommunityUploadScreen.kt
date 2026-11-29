@@ -180,7 +180,7 @@ fun CommunityUploadScreen(
                     Spacer(Modifier.height(12.dp))
                     Button(
                         enabled = !busy && email.endsWith("@gmail.com", ignoreCase = true) && password.length >= 6 &&
-                            (!createAccount || (username.trim().length >= 3 && ageText.toIntOrNull() in 13..120 && termsAccepted)),
+                            (!createAccount || (username.trim().length >= 3 && (ageText.toIntOrNull() ?: 0) in 13..120 && termsAccepted)),
                         onClick = {
                             scope.launch {
                                 busy = true; error = null; message = null
