@@ -180,3 +180,58 @@ drop trigger if exists on_auth_user_created_hexarhythm_profile on auth.users;
 create trigger on_auth_user_created_hexarhythm_profile
 after insert on auth.users
 for each row execute function public.create_hexarhythm_profile();
+
+
+-- Public profile directory exposes only public identifiers and usernames.
+-- Email, age, terms acceptance and authentication identifiers are never included in this view.
+alter table public.community_tracks
+  add column if not exists profile_visible boolean not null default true,
+  add column if not exists plays_count integer not null default 0 check (plays_count >= 0);
+
+create or replace view public.hexarhythm_public_profiles
+with (security_invoker = true)
+as
+select auth_user_id, public_user_id, username
+from public.hexarhythm_profiles;
+
+grant select on public.hexarhythm_public_profiles to authenticated;
+
+-- Unique listeners, not raw repeat taps, contribute to popularity.
+create table if not exists public.community_track_plays (
+  track_id uuid not null references public.community_tracks(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (track_id, user_id)
+);
+alter table public.community_track_plays enable row level security;
+drop policy if exists "Users can record own unique plays" on public.community_track_plays;
+create policy "Users can record own unique plays"
+on public.community_track_plays for insert to authenticated
+with check (auth.uid() = user_id);
+drop policy if exists "Users can read own play records" on public.community_track_plays;
+create policy "Users can read own play records"
+on public.community_track_plays for select to authenticated
+using (auth.uid() = user_id);
+grant insert, select on public.community_track_plays to authenticated;
+
+create or replace function public.update_community_track_play_count()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  update public.community_tracks
+  set plays_count = plays_count + 1
+  where id = new.track_id;
+  return new;
+end;
+$$;
+drop trigger if exists community_track_play_count_insert on public.community_track_plays;
+create trigger community_track_play_count_insert
+after insert on public.community_track_plays
+for each row execute function public.update_community_track_play_count();
+
+-- Only the uploader may change whether their upload is shown on their profile.
+drop policy if exists "Owners can update profile visibility" on public.community_tracks;
+create policy "Owners can update profile visibility"
+on public.community_tracks for update to authenticated
+using (auth.uid() = uploader_id)
+with check (auth.uid() = uploader_id);
+grant update (profile_visible) on public.community_tracks to authenticated;

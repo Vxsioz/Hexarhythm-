@@ -77,6 +77,11 @@ fun CommunityUploadScreen(
     var starred by remember { mutableStateOf<Set<String>>(emptySet()) }
     var reportingTrack by remember { mutableStateOf<CommunityTrack?>(null) }
     var reportReason by remember { mutableStateOf("Copyright or unauthorized content") }
+    var profileSearch by remember { mutableStateOf("") }
+    var profileResults by remember { mutableStateOf<List<CommunityProfile>>(emptyList()) }
+    var viewedProfile by remember { mutableStateOf<CommunityProfile?>(null) }
+    var viewedTracks by remember { mutableStateOf<List<CommunityTrack>>(emptyList()) }
+    var ownProfileTracks by remember { mutableStateOf<List<CommunityTrack>>(emptyList()) }
     val currentUserId = CommunityUploadRepository.currentUserId(context)
     val signedIn = currentUserId != null && profile != null
 
@@ -124,9 +129,11 @@ fun CommunityUploadScreen(
             if (CommunityUploadRepository.currentUserId(context) != null) {
                 profile = runCatching { CommunityUploadRepository.loadProfile(context) }.getOrNull()
                 starred = runCatching { CommunityUploadRepository.loadStarredIds(context) }.getOrDefault(emptySet())
+                ownProfileTracks = runCatching { CommunityUploadRepository.loadProfileUploads(context, CommunityUploadRepository.currentUserId(context).orEmpty()) }.getOrDefault(emptyList())
             } else {
                 profile = null
                 starred = emptySet()
+                ownProfileTracks = emptyList()
             }
             busy = false
         }
@@ -289,6 +296,62 @@ fun CommunityUploadScreen(
                     TextButton(onClick = { CommunityUploadRepository.signOut(context); profile = null; refreshFeed() }) { Text("SIGN OUT", color = UploadMuted) }
                 }
                 Column(Modifier.fillMaxWidth().background(UploadPanel, RoundedCornerShape(18.dp)).padding(16.dp)) {
+                    Text("Your public profile", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    profile?.let { Text("@${it.username} · ID ${it.publicId}", color = UploadMuted, fontSize = 12.sp) }
+                    Text("Only tracks you upload here can appear on your profile. Imported music stays private on this device.", color = UploadMuted, fontSize = 11.sp, lineHeight = 16.sp)
+                    if (ownProfileTracks.isEmpty()) Text("Your profile has no public uploads yet.", color = UploadMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                    ownProfileTracks.forEach { uploaded ->
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(uploaded.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Text(uploaded.artist, color = UploadMuted, fontSize = 11.sp)
+                            }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching { CommunityUploadRepository.setOwnProfileVisibility(context, uploaded.id, !uploaded.profileVisible) }
+                                        .onSuccess { refreshFeed() }
+                                        .onFailure { error = it.message ?: "Could not update profile visibility." }
+                                }
+                            }) { Text(if (uploaded.profileVisible) "HIDE" else "SHOW", color = UploadViolet, fontSize = 10.sp) }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Text("Find people", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    OutlinedTextField(profileSearch, { profileSearch = it.take(40) }, modifier = Modifier.fillMaxWidth(), label = { Text("Search usernames or public IDs") }, singleLine = true)
+                    Row {
+                        TextButton(enabled = profileSearch.trim().length >= 2 && !busy, onClick = {
+                            scope.launch {
+                                runCatching { CommunityUploadRepository.searchPublicProfiles(context, profileSearch) }
+                                    .onSuccess { profileResults = it }
+                                    .onFailure { error = it.message ?: "Could not search profiles." }
+                            }
+                        }) { Text("SEARCH", color = UploadViolet) }
+                        TextButton(onClick = { viewedProfile = null; viewedTracks = emptyList(); profileResults = emptyList() }) { Text("CLEAR", color = UploadMuted) }
+                    }
+                    profileResults.forEach { result ->
+                        Row(Modifier.fillMaxWidth().clickable {
+                            scope.launch {
+                                runCatching { CommunityUploadRepository.loadProfileUploads(context, result.publicId) }
+                                    .onSuccess { viewedProfile = result; viewedTracks = it }
+                                    .onFailure { error = it.message ?: "Could not open profile." }
+                            }
+                        }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("@${result.username}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Text("ID ${result.email}", color = UploadMuted, fontSize = 10.sp)
+                            }
+                            Text("VIEW", color = UploadViolet, fontSize = 11.sp)
+                        }
+                    }
+                    viewedProfile?.let { viewed ->
+                        Text("Public uploads by @${viewed.username}", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                        if (viewedTracks.isEmpty()) Text("No public uploads.", color = UploadMuted, fontSize = 12.sp)
+                        viewedTracks.forEach { uploaded ->
+                            Text("${uploaded.title} · ${uploaded.artist}", color = UploadMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
+                        }
+                    }
+                }
+                Column(Modifier.fillMaxWidth().background(UploadPanel, RoundedCornerShape(18.dp)).padding(16.dp)) {
                     Text("Share a track", fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Track title") }, singleLine = true)
@@ -344,7 +407,7 @@ fun CommunityUploadScreen(
                 streamUrl = item.streamUrl,
                 source = "Hexarhythm Community"
             )
-            Row(Modifier.fillMaxWidth().background(UploadPanel, RoundedCornerShape(16.dp)).clickable { onPlay(track) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(UploadPanel, RoundedCornerShape(16.dp)).clickable { scope.launch { runCatching { CommunityUploadRepository.recordPlay(context, item.id) } }; onPlay(track) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp).background(Brush.linearGradient(listOf(Color(0xFF56348B), Color(0xFF171020))), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.MusicNote, null, tint = Color.White)
                 }
