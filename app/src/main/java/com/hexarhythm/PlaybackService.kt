@@ -2,6 +2,7 @@ package com.hexarhythm
 
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
@@ -19,7 +20,9 @@ class PlaybackService : MediaSessionService() {
     private var currentFadeDurationMs = 4_000L
     private var preloadedIndex = -1
     private var fading = false
-    private var fadeStartPositionMs = 0L
+    private var fadeElapsedMs = 0L
+    private var lastTickRealtimeMs = 0L
+    private lateinit var musicAudioAttributes: AudioAttributes
 
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -67,8 +70,12 @@ class PlaybackService : MediaSessionService() {
     private val fadeTicker = object : Runnable {
         override fun run() {
             if (!fading) return
-            val elapsed = max(0L, activePlayer.currentPosition - fadeStartPositionMs)
-            val progress = (elapsed.toFloat() / currentFadeDurationMs).coerceIn(0f, 1f)
+            // Wall-clock progress: the old player's position resets if it auto-advances
+            // near the end of the track, which used to freeze the fade at 0.
+            val now = SystemClock.elapsedRealtime()
+            if (activePlayer.isPlaying) fadeElapsedMs += max(0L, now - lastTickRealtimeMs)
+            lastTickRealtimeMs = now
+            val progress = (fadeElapsedMs.toFloat() / currentFadeDurationMs).coerceIn(0f, 1f)
             activePlayer.volume = AudioEngine.equalPowerFadeGain(progress, false)
             standbyPlayer.volume = AudioEngine.equalPowerFadeGain(progress, true)
 
@@ -82,15 +89,17 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        val musicAudioAttributes = AudioAttributes.Builder()
+        musicAudioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
         activePlayer = ExoPlayer.Builder(this).build().apply {
             setAudioAttributes(musicAudioAttributes, true)
         }
+        // Only one player may own audio focus; otherwise starting the standby player
+        // makes the active one pause or duck and the crossfade never blends.
         standbyPlayer = ExoPlayer.Builder(this).build().apply {
-            setAudioAttributes(musicAudioAttributes, true)
+            setAudioAttributes(musicAudioAttributes, false)
         }
         activePlayer.addListener(playerListener)
         mediaSession = MediaSession.Builder(this, activePlayer).build()
@@ -115,7 +124,8 @@ class PlaybackService : MediaSessionService() {
         if (duration <= currentFadeDurationMs) return
         if (activePlayer.currentPosition >= duration - currentFadeDurationMs) {
             fading = true
-            fadeStartPositionMs = activePlayer.currentPosition
+            fadeElapsedMs = 0L
+            lastTickRealtimeMs = SystemClock.elapsedRealtime()
             standbyPlayer.volume = 0f
             standbyPlayer.play()
             handler.post(fadeTicker)
@@ -163,6 +173,8 @@ class PlaybackService : MediaSessionService() {
         nextPlayer.volume = 1f
         nextPlayer.play()
         previousPlayer.removeListener(playerListener)
+        nextPlayer.setAudioAttributes(musicAudioAttributes, true)
+        previousPlayer.setAudioAttributes(musicAudioAttributes, false)
         mediaSession?.setPlayer(nextPlayer)
 
         activePlayer = nextPlayer

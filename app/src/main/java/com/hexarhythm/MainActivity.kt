@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -22,7 +23,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -56,9 +59,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -107,7 +114,8 @@ fun HexarhythmApp() {
     var searchError by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-    val artworkWidth = (screenWidth * 0.82f).coerceAtMost(380.dp)
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val artworkWidth = minOf(screenWidth * 0.82f, screenHeight * 0.34f, 380.dp)
     var importedTracks by remember { mutableStateOf(LocalMusicStore.load(context)) }
     var importError by remember { mutableStateOf<String?>(null) }
     val importScope = rememberCoroutineScope()
@@ -312,7 +320,7 @@ fun HexarhythmApp() {
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
             if (!isPlayerExpanded) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(40.dp).background(Brush.linearGradient(listOf(Violet, Color(0xFF54D6C8))), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
@@ -613,130 +621,153 @@ fun HexarhythmApp() {
             }
             if (selectedTrack != null && isPlayerExpanded) {
                 val track = selectedTrack!!
-                Column(
-                    modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    if (showLyrics) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("BACK TO PLAYER", color = Violet, fontSize = 11.sp, modifier = Modifier.clickable { showLyrics = false }.padding(10.dp))
-                            Spacer(Modifier.weight(1f))
-                            Text("LYRICS", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp)
+                Column(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(48.dp)
+                                .semantics { contentDescription = "Minimize player" }
+                                .clickable { isPlayerExpanded = false; showLyrics = false },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(Modifier.size(24.dp)) {
+                                val stroke = 2.5.dp.toPx()
+                                val w = size.width
+                                val h = size.height
+                                drawLine(Color.White, Offset(w * 0.12f, h * 0.35f), Offset(w * 0.5f, h * 0.68f), strokeWidth = stroke, cap = StrokeCap.Round)
+                                drawLine(Color.White, Offset(w * 0.5f, h * 0.68f), Offset(w * 0.88f, h * 0.35f), strokeWidth = stroke, cap = StrokeCap.Round)
+                            }
                         }
-                        Text(track.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        Text(track.artist, color = Muted, fontSize = 13.sp)
-                        when {
-                            lyricsLoading -> Text("Finding lyrics...", color = Muted, modifier = Modifier.padding(24.dp))
-                            lyrics == null -> Text(
-                                "Lyrics are not available yet. TAP TO TRY AGAIN",
-                                color = Muted,
-                                modifier = Modifier.clickable { lyricsRetry++ }.padding(24.dp)
-                            )
-                            else -> {
-                                if (!lyrics!!.isSynced) {
-                                    Text("UNSYNCED LYRICS", color = Violet, fontSize = 10.sp, modifier = Modifier.padding(8.dp))
+                        if (showLyrics) {
+                            Text("BACK TO PLAYER", color = Violet, fontSize = 11.sp, modifier = Modifier.clickable { showLyrics = false }.padding(10.dp))
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (showLyrics) {
+                            Text("LYRICS", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.padding(end = 12.dp))
+                        }
+                    }
+                    if (showLyrics) {
+                        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(track.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(track.artist, color = Muted, fontSize = 13.sp, maxLines = 1)
+                            when {
+                                lyricsLoading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Text("Finding lyrics...", color = Muted)
                                 }
-                                LazyColumn(state = lyricsListState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 24.dp)) {
-                                    items(lyrics!!.lines.size) { index ->
-                                        val line = lyrics!!.lines[index]
-                                        val active = lyrics!!.isSynced && index == activeLyricIndex
-                                        Text(
-                                            line.text,
-                                            color = if (active) Color.White else Muted,
-                                            fontSize = if (active) 23.sp else 18.sp,
-                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                            lineHeight = if (active) 31.sp else 27.sp,
-                                            modifier = Modifier.fillMaxWidth().clickable {
-                                                if (lyrics!!.isSynced) {
-                                                    player?.seekTo(line.timestampMs)
-                                                    playbackPosition = line.timestampMs
-                                                }
-                                            }.padding(vertical = 10.dp)
-                                        )
+                                lyrics == null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        "Lyrics are not available yet. TAP TO TRY AGAIN",
+                                        color = Muted,
+                                        modifier = Modifier.clickable { lyricsRetry++ }.padding(24.dp)
+                                    )
+                                }
+                                else -> {
+                                    if (!lyrics!!.isSynced) {
+                                        Text("UNSYNCED LYRICS", color = Violet, fontSize = 10.sp, modifier = Modifier.padding(8.dp))
+                                    }
+                                    LazyColumn(state = lyricsListState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 24.dp)) {
+                                        items(lyrics!!.lines.size) { index ->
+                                            val line = lyrics!!.lines[index]
+                                            val active = lyrics!!.isSynced && index == activeLyricIndex
+                                            Text(
+                                                line.text,
+                                                color = if (active) Color.White else Muted,
+                                                fontSize = if (active) 23.sp else 18.sp,
+                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                lineHeight = if (active) 31.sp else 27.sp,
+                                                modifier = Modifier.fillMaxWidth().clickable {
+                                                    if (lyrics!!.isSynced) {
+                                                        player?.seekTo(line.timestampMs)
+                                                        playbackPosition = line.timestampMs
+                                                    }
+                                                }.padding(vertical = 10.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                            Text("PREV", color = Color.White, fontSize = 12.sp, modifier = Modifier.clickable { player?.seekToPreviousMediaItem() }.padding(12.dp))
-                            Text(if (isPlaying) "PAUSE" else "PLAY", color = Violet, fontSize = 12.sp, modifier = Modifier.clickable {
-                                if (isPlaying) player?.pause() else player?.play()
-                                isPlaying = !isPlaying
-                            }.padding(12.dp))
-                            Text("NEXT", color = Color.White, fontSize = 12.sp, modifier = Modifier.clickable { player?.seekToNextMediaItem() }.padding(12.dp))
+                            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.Center) {
+                                Text("PREV", color = Color.White, fontSize = 12.sp, modifier = Modifier.clickable { player?.seekToPreviousMediaItem() }.padding(12.dp))
+                                Text(if (isPlaying) "PAUSE" else "PLAY", color = Violet, fontSize = 12.sp, modifier = Modifier.clickable {
+                                    if (isPlaying) player?.pause() else player?.play()
+                                    isPlaying = !isPlaying
+                                }.padding(12.dp))
+                                Text("NEXT", color = Color.White, fontSize = 12.sp, modifier = Modifier.clickable { player?.seekToNextMediaItem() }.padding(12.dp))
+                            }
                         }
                     } else {
-                    Spacer(Modifier.height(24.dp))
-                    if (track.artworkUrl != null) {
-                        AsyncImage(
-                            model = track.artworkUrl,
-                            contentDescription = "Album artwork",
-                            modifier = Modifier.width(artworkWidth).aspectRatio(1f).background(Panel, RoundedCornerShape(24.dp))
-                        )
-                    } else {
-                        Box(
-                            Modifier.fillMaxWidth(0.82f).aspectRatio(1f).background(
-                                Brush.linearGradient(listOf(Color(0xFF392B65), Color(0xFF172D3D))),
-                                RoundedCornerShape(24.dp)
-                            ),
-                            contentAlignment = Alignment.Center
-                        ) { Text("♫", fontSize = 82.sp, color = Color.White) }
+                        Column(
+                            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            if (track.artworkUrl != null) {
+                                AsyncImage(
+                                    model = track.artworkUrl,
+                                    contentDescription = "Album artwork",
+                                    modifier = Modifier.size(artworkWidth).background(Panel, RoundedCornerShape(24.dp))
+                                )
+                            } else {
+                                Box(
+                                    Modifier.size(artworkWidth).background(
+                                        Brush.linearGradient(listOf(Color(0xFF392B65), Color(0xFF172D3D))),
+                                        RoundedCornerShape(24.dp)
+                                    ),
+                                    contentAlignment = Alignment.Center
+                                ) { Text("♫", fontSize = 82.sp, color = Color.White) }
+                            }
+                            Spacer(Modifier.height(20.dp))
+                            Text(track.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(track.artist, color = Muted, fontSize = 15.sp, maxLines = 1)
+                            Spacer(Modifier.height(12.dp))
+                            Slider(
+                                value = if (playbackDuration > 0L) playbackPosition.coerceAtMost(playbackDuration).toFloat() else 0f,
+                                onValueChange = { playbackPosition = it.toLong() },
+                                onValueChangeFinished = { player?.seekTo(playbackPosition) },
+                                valueRange = 0f..(playbackDuration.coerceAtLeast(1L).toFloat())
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(formatPlaybackTime(playbackPosition), color = Muted, fontSize = 11.sp)
+                                Text(formatPlaybackTime(playbackDuration), color = Muted, fontSize = 11.sp)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("⏮", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable {
+                                    player?.seekToPreviousMediaItem()
+                                }.padding(14.dp))
+                                Text(
+                                    if (isPlaying) "Ⅱ" else "▶",
+                                    color = Violet,
+                                    fontSize = 38.sp,
+                                    modifier = Modifier.clickable {
+                                        if (isPlaying) player?.pause() else player?.play()
+                                        isPlaying = !isPlaying
+                                    }.padding(horizontal = 26.dp, vertical = 10.dp)
+                                )
+                                Text("⏭", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable {
+                                    player?.seekToNextMediaItem()
+                                }.padding(14.dp))
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                Text("⤨", color = if (crossfadeEnabled) Violet else Muted, fontSize = 26.sp, modifier = Modifier.clickable { showCrossfadeControls = true }.padding(horizontal = 18.dp, vertical = 8.dp))
+                                Text(if (crossfadeEnabled) "CROSSFADE · ${crossfadeSeconds.toInt()}s" else "CROSSFADE OFF", color = Muted, fontSize = 10.sp, modifier = Modifier.clickable { showCrossfadeControls = true }.padding(8.dp))
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "LYRICS",
+                                color = Violet,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.background(Panel, RoundedCornerShape(18.dp))
+                                    .clickable { showLyrics = true }
+                                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                            )
+                            Spacer(Modifier.height(16.dp))
+                        }
                     }
-                    Spacer(Modifier.height(26.dp))
-                    Text(track.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text(track.artist, color = Muted, fontSize = 15.sp, maxLines = 1)
-                    Spacer(Modifier.height(20.dp))
-                    Slider(
-                        value = if (playbackDuration > 0L) playbackPosition.coerceAtMost(playbackDuration).toFloat() else 0f,
-                        onValueChange = { playbackPosition = it.toLong() },
-                        onValueChangeFinished = { player?.seekTo(playbackPosition) },
-                        valueRange = 0f..(playbackDuration.coerceAtLeast(1L).toFloat())
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(formatPlaybackTime(playbackPosition), color = Muted, fontSize = 11.sp)
-                        Text(formatPlaybackTime(playbackDuration), color = Muted, fontSize = 11.sp)
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("⏮", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable {
-                            player?.seekToPreviousMediaItem()
-                        }.padding(14.dp))
-                        Text(
-                            if (isPlaying) "Ⅱ" else "▶",
-                            color = Violet,
-                            fontSize = 38.sp,
-                            modifier = Modifier.clickable {
-                                if (isPlaying) player?.pause() else player?.play()
-                                isPlaying = !isPlaying
-                            }.padding(horizontal = 26.dp, vertical = 10.dp)
-                        )
-                        Text("⏭", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable {
-                            player?.seekToNextMediaItem()
-                        }.padding(14.dp))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                        Text("⤨", color = if (crossfadeEnabled) Violet else Muted, fontSize = 26.sp, modifier = Modifier.clickable { showCrossfadeControls = true }.padding(horizontal = 18.dp, vertical = 8.dp))
-                        Text(if (crossfadeEnabled) "CROSSFADE · ${crossfadeSeconds.toInt()}s" else "CROSSFADE OFF", color = Muted, fontSize = 10.sp, modifier = Modifier.clickable { showCrossfadeControls = true }.padding(8.dp))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "LYRICS",
-                        color = Violet,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.background(Panel, RoundedCornerShape(18.dp))
-                            .clickable { showLyrics = true }
-                            .padding(horizontal = 24.dp, vertical = 12.dp)
-                    )
-                    }
-                    Text("MINIMIZE PLAYER", color = Muted, fontSize = 10.sp, letterSpacing = 1.5.sp,
-                        modifier = Modifier.clickable { isPlayerExpanded = false; showLyrics = false }.padding(12.dp))
                 }
             }
 
