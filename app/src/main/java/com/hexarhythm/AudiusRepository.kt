@@ -58,7 +58,7 @@ object AudiusRepository {
                             title = title,
                             artist = artist,
                             genre = item.optString("genre"),
-                            artworkUrl = null,
+                            artworkUrl = artwork,
                             durationSeconds = item.optInt("duration", 0),
                             streamUrl = "$BASE_URL/tracks/$id/stream?app_name=$APP_NAME"
                         )
@@ -112,8 +112,8 @@ object AudiusRepository {
 
 /**
  * Mainstream song discovery through Apple's public iTunes Search API.
- * Only the preview URL supplied by Apple is playable here; full playback
- * remains with the linked official service.
+ * Apple catalog entries are discovery metadata and open the official store
+ * for playback; they are never passed to Hexarhythm's audio player.
  */
 object AppleMusicRepository {
     suspend fun searchSongs(query: String): List<Track> = withContext(Dispatchers.IO) {
@@ -146,7 +146,7 @@ object AppleMusicRepository {
                         title = item.optString("trackName").ifBlank { "Unknown track" },
                         artist = item.optString("artistName").ifBlank { "Unknown artist" },
                         genre = item.optString("primaryGenreName"),
-                        artworkUrl = artwork,
+                        artworkUrl = null,
                         durationSeconds = (item.optLong("trackTimeMillis", 0L) / 1000L).toInt(),
                         streamUrl = "",
                         source = "Apple Music",
