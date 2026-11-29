@@ -91,6 +91,8 @@ fun HexarhythmApp() {
     var isSearching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    var crossfadeEnabled by remember { mutableStateOf(context.getSharedPreferences("playback_settings", 0).getBoolean("crossfade_enabled", true)) }
+    var crossfadeSeconds by remember { mutableStateOf(context.getSharedPreferences("playback_settings", 0).getInt("crossfade_seconds", 4).coerceIn(2, 12).toFloat()) }
     var isPlaying by remember { mutableStateOf(false) }
     var isPlayerExpanded by remember { mutableStateOf(false) }
     var playbackPosition by remember { mutableStateOf(0L) }
@@ -364,6 +366,39 @@ fun HexarhythmApp() {
                     }
                     queueVersion
                 }
+                "Settings" -> {
+                    Column(Modifier.weight(1f).padding(horizontal = 22.dp, vertical = 18.dp)) {
+                        Text("Settings", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                        Text("Tune your listening experience.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp, bottom = 24.dp))
+                        Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Automatic crossfade", fontWeight = FontWeight.SemiBold)
+                                Text("Blend into the next queued track.", color = Muted, fontSize = 12.sp)
+                            }
+                            androidx.compose.material3.Switch(
+                                checked = crossfadeEnabled,
+                                onCheckedChange = {
+                                    crossfadeEnabled = it
+                                    context.getSharedPreferences("playback_settings", 0).edit().putBoolean("crossfade_enabled", it).apply()
+                                }
+                            )
+                        }
+                        Spacer(Modifier.height(22.dp))
+                        Text("CROSSFADE DURATION", color = Violet, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+                        Text("${crossfadeSeconds.toInt()} seconds", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                        Slider(
+                            value = crossfadeSeconds,
+                            onValueChange = { crossfadeSeconds = it },
+                            onValueChangeFinished = {
+                                context.getSharedPreferences("playback_settings", 0).edit().putInt("crossfade_seconds", crossfadeSeconds.toInt()).apply()
+                            },
+                            valueRange = 2f..12f,
+                            steps = 9,
+                            enabled = crossfadeEnabled
+                        )
+                        Text("Crossfade starts near the end of a track when another track is queued and ready.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                    }
+                }
                 "Library" -> {
                     Column(Modifier.weight(1f)) {
                         Text("Your library", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(22.dp))
@@ -579,14 +614,14 @@ fun HexarhythmApp() {
                 contentColor = Violet,
                 tonalElevation = 0.dp
             ) {
-                listOf("Home", "Search", "Queue", "Library").forEach { tab ->
+                listOf("Home", "Search", "Queue", "Library", "Settings").forEach { tab ->
                     val selected = selectedTab == tab
                     NavigationBarItem(
                         selected = selected,
                         onClick = { selectedTab = tab },
                         icon = {
                             Text(
-                                when (tab) { "Home" -> "⌂"; "Search" -> "⌕"; "Queue" -> "♫"; else -> "▤" },
+                                when (tab) { "Home" -> "⌂"; "Search" -> "⌕"; "Queue" -> "♫"; "Library" -> "▤"; else -> "⚙" },
                                 fontSize = 21.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                             )
