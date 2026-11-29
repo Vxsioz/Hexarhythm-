@@ -119,3 +119,64 @@ on public.community_track_reports for select to authenticated
 using (auth.uid() = reporter_id);
 
 grant select, insert on public.community_track_reports to authenticated;
+
+
+-- Optional Hexarhythm accounts. Public IDs are allocated atomically from 0000 to 9999.
+-- Enable Supabase Dashboard > Authentication > Providers > Email > Confirm email.
+create sequence if not exists public.hexarhythm_public_id_seq
+  start with 0 minvalue 0 maxvalue 9999 no cycle;
+
+create table if not exists public.hexarhythm_profiles (
+  auth_user_id uuid primary key references auth.users(id) on delete cascade,
+  public_user_id char(4) not null unique,
+  username varchar(24) not null check (char_length(username) between 3 and 24),
+  email text not null unique,
+  age smallint not null check (age between 13 and 120),
+  terms_accepted boolean not null check (terms_accepted = true),
+  terms_accepted_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.hexarhythm_profiles enable row level security;
+drop policy if exists "Users can read their own Hexarhythm profile" on public.hexarhythm_profiles;
+create policy "Users can read their own Hexarhythm profile"
+on public.hexarhythm_profiles for select to authenticated
+using (auth.uid() = auth_user_id);
+grant select on public.hexarhythm_profiles to authenticated;
+
+create or replace function public.create_hexarhythm_profile()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  assigned_id text;
+  profile_data jsonb;
+begin
+  profile_data := coalesce(new.raw_user_meta_data, '{}'::jsonb);
+  if coalesce(profile_data->>'terms_accepted', 'false') <> 'true' then
+    raise exception 'Terms acceptance is required';
+  end if;
+  if coalesce(new.email, '') !~* '^[A-Z0-9._%+-]+@gmail\\.com$' then
+    raise exception 'A Gmail address is required';
+  end if;
+  assigned_id := lpad(nextval('public.hexarhythm_public_id_seq')::text, 4, '0');
+  insert into public.hexarhythm_profiles(
+    auth_user_id, public_user_id, username, email, age, terms_accepted, terms_accepted_at
+  ) values (
+    new.id, assigned_id,
+    left(coalesce(profile_data->>'username', ''), 24),
+    new.email,
+    (profile_data->>'age')::smallint,
+    true,
+    coalesce((profile_data->>'terms_accepted_at')::timestamptz, now())
+  );
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created_hexarhythm_profile on auth.users;
+create trigger on_auth_user_created_hexarhythm_profile
+after insert on auth.users
+for each row execute function public.create_hexarhythm_profile();

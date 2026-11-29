@@ -44,6 +44,10 @@ fun CommunityUploadScreen(
     val scope = rememberCoroutineScope()
     var feed by remember { mutableStateOf<List<CommunityTrack>>(emptyList()) }
     var email by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var ageText by remember { mutableStateOf("") }
+    var termsAccepted by remember { mutableStateOf(false) }
+    var profile by remember { mutableStateOf<CommunityProfile?>(null) }
     var password by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
     var artist by remember { mutableStateOf("") }
@@ -156,17 +160,30 @@ fun CommunityUploadScreen(
                 Column(Modifier.fillMaxWidth().background(UploadPanel, RoundedCornerShape(18.dp)).padding(16.dp)) {
                     Text(if (createAccount) "Create your account" else "Sign in to Hexarhythm", fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(email, { email = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Email") }, singleLine = true)
+                    if (createAccount) {
+                        OutlinedTextField(username, { username = it.take(24) }, modifier = Modifier.fillMaxWidth(), label = { Text("Wanted username") }, singleLine = true)
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    OutlinedTextField(email, { email = it.trim() }, modifier = Modifier.fillMaxWidth(), label = { Text("Gmail address") }, singleLine = true)
+                    if (createAccount) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(ageText, { ageText = it.filter(Char::isDigit).take(3) }, modifier = Modifier.fillMaxWidth(), label = { Text("Age") }, singleLine = true)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = termsAccepted, onCheckedChange = { termsAccepted = it })
+                            Text("I agree to the Terms of Service and Privacy Policy.", color = UploadMuted, fontSize = 11.sp)
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(password, { password = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true)
                     Spacer(Modifier.height(12.dp))
                     Button(
-                        enabled = !busy && email.contains("@") && password.length >= 6,
+                        enabled = !busy && email.endsWith("@gmail.com", ignoreCase = true) && password.length >= 6 &&
+                            (!createAccount || (username.trim().length >= 3 && ageText.toIntOrNull() in 13..120 && termsAccepted)),
                         onClick = {
                             scope.launch {
                                 busy = true; error = null; message = null
-                                runCatching { CommunityUploadRepository.signIn(context, email, password, createAccount) }
-                                    .onSuccess { message = if (createAccount) "Account created. Welcome!" else "Signed in."; refreshFeed() }
+                                runCatching { CommunityUploadRepository.signIn(context, email, password, createAccount, username, ageText.toIntOrNull() ?: 0, termsAccepted) }
+                                    .onSuccess { message = if (createAccount) "Account created. Verify the link sent to your Gmail, then sign in." else "Signed in."; refreshFeed() }
                                     .onFailure { error = it.message ?: "Authentication failed." }
                                 busy = false
                             }
@@ -182,7 +199,10 @@ fun CommunityUploadScreen(
         } else {
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Signed in", color = UploadViolet, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Column(Modifier.weight(1f)) {
+                        Text("Signed in", color = UploadViolet, fontWeight = FontWeight.SemiBold)
+                        profile?.let { Text("@${it.username} · ID ${it.publicId}", color = UploadMuted, fontSize = 11.sp) }
+                    }
                     TextButton(onClick = { CommunityUploadRepository.signOut(context); refreshFeed() }) { Text("SIGN OUT", color = UploadMuted) }
                 }
                 Column(Modifier.fillMaxWidth().background(UploadPanel, RoundedCornerShape(18.dp)).padding(16.dp)) {

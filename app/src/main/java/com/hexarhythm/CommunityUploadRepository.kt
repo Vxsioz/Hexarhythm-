@@ -12,6 +12,8 @@ import java.net.URL
 import java.net.URLEncoder
 import java.util.UUID
 
+data class CommunityProfile(val publicId: String, val username: String, val email: String, val age: Int)
+
 data class CommunityTrack(
     val id: String,
     val title: String,
@@ -76,10 +78,12 @@ object CommunityUploadRepository {
         }
     }
 
-    suspend fun signIn(context: Context, email: String, password: String, createAccount: Boolean): String =
+    suspend fun signIn(context: Context, email: String, password: String, createAccount: Boolean, username: String = "", age: Int = 0, termsAccepted: Boolean = false): String =
         withContext(Dispatchers.IO) {
             val path = if (createAccount) "/auth/v1/signup" else "/auth/v1/token?grant_type=password"
-            val body = JSONObject().put("email", email.trim()).put("password", password).toString().toByteArray()
+            val payload = JSONObject().put("email", email.trim()).put("password", password)
+            if (createAccount) payload.put("data", JSONObject().put("username", username.trim()).put("age", age).put("terms_accepted", termsAccepted).put("terms_accepted_at", java.time.Instant.now().toString()))
+            val body = payload.toString().toByteArray()
             val response = JSONObject(request(context, path, "POST", body))
             val accessToken = response.optString("access_token")
             val user = response.optJSONObject("user") ?: response
@@ -92,6 +96,14 @@ object CommunityUploadRepository {
                 .putString(ACCESS_TOKEN, accessToken).putString(USER_ID, userId).apply()
             userId
         }
+
+    suspend fun loadProfile(context: Context): CommunityProfile = withContext(Dispatchers.IO) {
+        val userId = currentUserId(context) ?: error("Sign in first.")
+        val encoded = URLEncoder.encode(userId, "UTF-8")
+        val rows = JSONArray(request(context, "/rest/v1/hexarhythm_profiles?select=public_user_id,username,email,age&auth_user_id=eq.$encoded", authenticated = true))
+        val row = rows.optJSONObject(0) ?: error("Your account profile is not ready yet. Verify your email and sign in again.")
+        CommunityProfile(row.optString("public_user_id"), row.optString("username"), row.optString("email"), row.optInt("age"))
+    }
 
     fun signOut(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
