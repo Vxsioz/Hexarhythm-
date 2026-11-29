@@ -96,3 +96,26 @@ using (bucket_id = 'community-audio' and (storage.foldername(name))[1] = auth.ui
 
 grant select, insert, delete on public.community_tracks to anon, authenticated;
 grant select, insert, delete on public.community_track_stars to anon, authenticated;
+
+-- User reports are private to the reporter; moderation can be handled securely
+-- from the Supabase dashboard without exposing an admin key in the Android app.
+create table if not exists public.community_track_reports (
+  id uuid primary key default gen_random_uuid(),
+  track_id uuid not null references public.community_tracks(id) on delete cascade,
+  reporter_id uuid not null references auth.users(id) on delete cascade,
+  reason text not null check (char_length(reason) between 5 and 300),
+  created_at timestamptz not null default now(),
+  unique (track_id, reporter_id)
+);
+
+alter table public.community_track_reports enable row level security;
+drop policy if exists "Users can submit reports as themselves" on public.community_track_reports;
+create policy "Users can submit reports as themselves"
+on public.community_track_reports for insert to authenticated
+with check (auth.uid() = reporter_id);
+drop policy if exists "Users can read their own reports" on public.community_track_reports;
+create policy "Users can read their own reports"
+on public.community_track_reports for select to authenticated
+using (auth.uid() = reporter_id);
+
+grant select, insert on public.community_track_reports to authenticated;

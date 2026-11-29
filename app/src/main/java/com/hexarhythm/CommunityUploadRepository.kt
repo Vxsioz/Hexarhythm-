@@ -172,19 +172,48 @@ object CommunityUploadRepository {
             .put("artist", artist.trim().take(100))
             .put("storage_path", path)
             .put("duration_seconds", durationSeconds)
-        val createdRows = JSONArray(request(
-            context,
-            "/rest/v1/community_tracks?select=*",
-            "POST",
-            payload.toString().toByteArray(),
-            extraHeaders = mapOf("Prefer" to "return=representation"),
-            authenticated = true
-        ))
-        val row = createdRows.optJSONObject(0)
-            ?: error("Upload completed but the public track record could not be loaded.")
-        CommunityTrack(row.optString("id"), row.optString("title"), row.optString("artist"), row.optString("storage_path"), row.optInt("duration_seconds"), row.optInt("star_count"), row.optString("uploader_id"), row.optString("created_at"))
+        try {
+            val createdRows = JSONArray(request(
+                context,
+                "/rest/v1/community_tracks?select=*",
+                "POST",
+                payload.toString().toByteArray(),
+                extraHeaders = mapOf("Prefer" to "return=representation"),
+                authenticated = true
+            ))
+            val row = createdRows.optJSONObject(0)
+                ?: error("Upload completed but the public track record could not be loaded.")
+            CommunityTrack(row.optString("id"), row.optString("title"), row.optString("artist"), row.optString("storage_path"), row.optInt("duration_seconds"), row.optInt("star_count"), row.optString("uploader_id"), row.optString("created_at"))
+        } catch (failure: Exception) {
+            runCatching {
+                val cleanup = JSONObject().put("prefixes", JSONArray().put(path)).toString().toByteArray()
+                request(context, "/storage/v1/object/community-audio", "DELETE", cleanup, authenticated = true)
+            }
+            throw failure
+        }
     }
 
+
+    suspend fun deleteOwnTrack(context: Context, track: CommunityTrack) = withContext(Dispatchers.IO) {
+        val userId = currentUserId(context) ?: error("Sign in to delete your upload.")
+        require(track.uploaderId == userId) { "You can only delete your own uploads." }
+        val cleanup = JSONObject().put("prefixes", JSONArray().put(track.storagePath)).toString().toByteArray()
+        request(context, "/storage/v1/object/community-audio", "DELETE", cleanup, authenticated = true)
+        val id = URLEncoder.encode(track.id, "UTF-8")
+        val owner = URLEncoder.encode(userId, "UTF-8")
+        request(context, "/rest/v1/community_tracks?id=eq.$id&uploader_id=eq.$owner", "DELETE", authenticated = true)
+    }
+
+    suspend fun reportTrack(context: Context, trackId: String, reason: String) = withContext(Dispatchers.IO) {
+        val userId = currentUserId(context) ?: error("Sign in to report an upload.")
+        require(reason.trim().length in 5..300) { "Please provide a report reason (5–300 characters)." }
+        val payload = JSONObject()
+            .put("track_id", trackId)
+            .put("reporter_id", userId)
+            .put("reason", reason.trim().take(300))
+            .toString().toByteArray()
+        request(context, "/rest/v1/community_track_reports", "POST", payload, authenticated = true)
+    }
 
     suspend fun loadStarredIds(context: Context): Set<String> = withContext(Dispatchers.IO) {
         val userId = currentUserId(context) ?: return@withContext emptySet()

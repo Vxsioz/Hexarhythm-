@@ -58,7 +58,10 @@ fun CommunityUploadScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableStateOf(0) }
     var starred by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val signedIn = CommunityUploadRepository.currentUserId(context) != null
+    var reportingTrack by remember { mutableStateOf<CommunityTrack?>(null) }
+    var reportReason by remember { mutableStateOf("Copyright or unauthorized content") }
+    val currentUserId = CommunityUploadRepository.currentUserId(context)
+    val signedIn = currentUserId != null
 
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -249,8 +252,69 @@ fun CommunityUploadScreen(
                     }
                     Text(item.starCount.toString(), color = UploadMuted, fontSize = 10.sp)
                 }
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(
+                        enabled = signedIn && !busy,
+                        onClick = { reportingTrack = item; reportReason = "Copyright or unauthorized content" }
+                    ) { Text("REPORT", color = UploadMuted, fontSize = 10.sp) }
+                    if (item.uploaderId == currentUserId) {
+                        TextButton(
+                            enabled = !busy,
+                            onClick = {
+                                scope.launch {
+                                    busy = true
+                                    runCatching { CommunityUploadRepository.deleteOwnTrack(context, item) }
+                                        .onSuccess { message = "Your upload was deleted."; refreshFeed() }
+                                        .onFailure { error = it.message ?: "Could not delete upload." }
+                                    busy = false
+                                }
+                            }
+                        ) { Text("DELETE", color = Color(0xFFFF8A8A), fontSize = 10.sp) }
+                    }
+                }
             }
         }
         item { Spacer(Modifier.height(8.dp)) }
+    }
+
+    reportingTrack?.let { reported ->
+        AlertDialog(
+            onDismissRequest = { if (!busy) reportingTrack = null },
+            title = { Text("Report this upload") },
+            text = {
+                Column {
+                    Text("Tell us why this track should be reviewed.", color = UploadMuted, fontSize = 13.sp)
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = reportReason,
+                        onValueChange = { reportReason = it.take(300) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Reason") },
+                        minLines = 2,
+                        maxLines = 4
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy && reportReason.trim().length in 5..300,
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            runCatching { CommunityUploadRepository.reportTrack(context, reported.id, reportReason) }
+                                .onSuccess { message = "Report submitted for review."; reportingTrack = null }
+                                .onFailure { error = it.message ?: "Could not submit report." }
+                            busy = false
+                        }
+                    }
+                ) { Text(if (busy) "SENDING..." else "SUBMIT REPORT", color = UploadViolet) }
+            },
+            dismissButton = {
+                TextButton(onClick = { reportingTrack = null }, enabled = !busy) { Text("CANCEL") }
+            },
+            containerColor = UploadPanel,
+            titleContentColor = Color.White,
+            textContentColor = Color.White
+        )
     }
 }
