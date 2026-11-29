@@ -124,7 +124,8 @@ object CommunityUploadRepository {
         artist: String,
         durationSeconds: Int,
         fileSize: Long,
-        mimeType: String
+        mimeType: String,
+        onProgress: (Long) -> Unit = {}
     ): CommunityTrack = withContext(Dispatchers.IO) {
         val userId = currentUserId(context) ?: error("Sign in before uploading.")
         require(durationSeconds in 1..600) { "Uploads must be 10 minutes or shorter." }
@@ -156,7 +157,18 @@ object CommunityUploadRepository {
         try {
             val input = context.contentResolver.openInputStream(uri) ?: error("Could not read selected audio.")
             input.use { source ->
-                connection.outputStream.use { target -> source.copyTo(target, 64 * 1024) }
+                connection.outputStream.use { target ->
+                    val buffer = ByteArray(64 * 1024)
+                    var uploaded = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        target.write(buffer, 0, count)
+                        uploaded += count
+                        onProgress(uploaded)
+                    }
+                    target.flush()
+                }
             }
             val status = connection.responseCode
             if (status !in 200..299) {
@@ -212,7 +224,14 @@ object CommunityUploadRepository {
             .put("reporter_id", userId)
             .put("reason", reason.trim().take(300))
             .toString().toByteArray()
-        request(context, "/rest/v1/community_track_reports", "POST", payload, authenticated = true)
+        request(
+            context,
+            "/rest/v1/community_track_reports",
+            "POST",
+            payload,
+            authenticated = true,
+            extraHeaders = mapOf("Prefer" to "resolution=ignore-duplicates,return=minimal")
+        )
     }
 
     suspend fun loadStarredIds(context: Context): Set<String> = withContext(Dispatchers.IO) {

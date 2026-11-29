@@ -54,6 +54,7 @@ fun CommunityUploadScreen(
     var createAccount by remember { mutableStateOf(false) }
     var rightsConfirmed by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var uploadProgress by remember { mutableStateOf(0f) }
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableStateOf(0) }
@@ -117,9 +118,15 @@ fun CommunityUploadScreen(
             busy = true
             error = null
             runCatching {
-                CommunityUploadRepository.upload(context, uri, title, artist, selectedDuration, selectedSize, selectedMime)
+                CommunityUploadRepository.upload(
+                    context, uri, title, artist, selectedDuration, selectedSize, selectedMime,
+                    onProgress = { uploaded ->
+                        uploadProgress = (uploaded.toFloat() / selectedSize.toFloat()).coerceIn(0f, 1f)
+                    }
+                )
             }.onSuccess {
                 message = "Your track is now public."
+                uploadProgress = 0f
                 title = ""; artist = ""; selectedUri = null; selectedDuration = 0; selectedSize = 0L; rightsConfirmed = false
                 refreshFeed()
             }.onFailure { error = it.message ?: "Upload failed." }
@@ -197,6 +204,15 @@ fun CommunityUploadScreen(
                     }
                     Button(onClick = ::uploadTrack, enabled = !busy && selectedUri != null && rightsConfirmed && title.isNotBlank() && artist.isNotBlank(), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = UploadViolet, contentColor = Color.Black)) {
                         Text(if (busy) "UPLOADING..." else "PUBLISH TRACK", fontWeight = FontWeight.Bold)
+                    }
+                    if (busy && selectedUri != null) {
+                        LinearProgressIndicator(
+                            progress = { uploadProgress },
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            color = UploadViolet,
+                            trackColor = Color(0xFF30283D)
+                        )
+                        Text("${(uploadProgress * 100).toInt()}% uploaded", color = UploadMuted, fontSize = 11.sp)
                     }
                 }
             }
