@@ -7,6 +7,9 @@ import androidx.media3.common.C
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -93,17 +96,32 @@ class PlaybackService : MediaSessionService() {
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
-        activePlayer = ExoPlayer.Builder(this).build().apply {
+        activePlayer = buildPlayer().apply {
             setAudioAttributes(musicAudioAttributes, true)
         }
         // Only one player may own audio focus; otherwise starting the standby player
         // makes the active one pause or duck and the crossfade never blends.
-        standbyPlayer = ExoPlayer.Builder(this).build().apply {
+        standbyPlayer = buildPlayer().apply {
             setAudioAttributes(musicAudioAttributes, false)
         }
         activePlayer.addListener(playerListener)
         mediaSession = MediaSession.Builder(this, activePlayer).build()
         handler.post(monitor)
+    }
+
+    // Float PCM output keeps full resolution through volume/crossfade processing,
+    // and a larger buffer avoids stutter on weak connections.
+    @OptIn(UnstableApi::class)
+    private fun buildPlayer(): ExoPlayer {
+        val renderers = DefaultRenderersFactory(this)
+            .setEnableAudioFloatOutput(true)
+            .setEnableDecoderFallback(true)
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(30_000, 90_000, 1_500, 3_000)
+            .build()
+        return ExoPlayer.Builder(this, renderers)
+            .setLoadControl(loadControl)
+            .build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {

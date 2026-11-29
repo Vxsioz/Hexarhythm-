@@ -11,7 +11,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
@@ -37,6 +39,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -62,7 +67,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -104,6 +111,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HexarhythmApp() {
     var selectedTab by remember { mutableStateOf("Home") }
@@ -113,6 +121,8 @@ fun HexarhythmApp() {
     var isSearching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    var menuTrack by remember { mutableStateOf<Track?>(null) }
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     val artworkWidth = minOf(screenWidth * 0.82f, screenHeight * 0.34f, 380.dp)
@@ -297,12 +307,18 @@ fun HexarhythmApp() {
         return MediaItem.Builder().setMediaId(track.id).setUri(track.streamUrl).setMediaMetadata(metadata).build()
     }
 
-    fun playTrack(track: Track) {
+    fun playTrack(track: Track, queueContext: List<Track>? = null) {
         selectedTrack = track
         TrackStore.addRecent(context, track)
         recentlyPlayed = TrackStore.loadRecentTracks(context)
         player?.let { controller ->
-            controller.setMediaItem(mediaItem(track))
+            val list = queueContext?.takeIf { l -> l.any { it.id == track.id } }?.take(50)
+            if (list != null && list.any { it.id == track.id }) {
+                // Spotify-style: tapping a track queues the rest of its list so crossfade has a next track.
+                controller.setMediaItems(list.map { mediaItem(it) }, list.indexOfFirst { it.id == track.id }, 0L)
+            } else {
+                controller.setMediaItem(mediaItem(track))
+            }
             controller.prepare()
             controller.play()
             isPlaying = true
@@ -315,8 +331,25 @@ fun HexarhythmApp() {
     }
 
     fun addToQueue(track: Track) {
-        player?.addMediaItem(mediaItem(track))
+        val controller = player ?: return
+        if (controller.mediaItemCount == 0) {
+            playTrack(track)
+            return
+        }
+        controller.addMediaItem(mediaItem(track))
         queueVersion++
+        android.widget.Toast.makeText(context, "Added to queue", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    fun playNext(track: Track) {
+        val controller = player ?: return
+        if (controller.mediaItemCount == 0) {
+            playTrack(track)
+            return
+        }
+        controller.addMediaItem(controller.currentMediaItemIndex + 1, mediaItem(track))
+        queueVersion++
+        android.widget.Toast.makeText(context, "Playing next", android.widget.Toast.LENGTH_SHORT).show()
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
@@ -363,7 +396,7 @@ fun HexarhythmApp() {
                             Text("TRENDING RIGHT NOW", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, modifier = Modifier.padding(start = 22.dp, top = 14.dp, bottom = 4.dp))
                             LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
                                 items(trendingTracks, key = { it.id }) { track ->
-                                    TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) })
+                                    TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track, trendingTracks) }, { toggleFavorite(track) }, { addToQueue(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
                                 }
                             }
                         } else {
@@ -373,7 +406,7 @@ fun HexarhythmApp() {
                                 displayedSearchTracks.isEmpty() -> Text(if (query.trim().length < 2) "Type at least two characters to search online, or try a local track title." else "No matching tracks. Try another search.", color = Muted, modifier = Modifier.padding(22.dp))
                                 else -> LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
                                     items(displayedSearchTracks, key = { it.id }) { track ->
-                                        TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) })
+                                        TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track, displayedSearchTracks) }, { toggleFavorite(track) }, { addToQueue(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
                                     }
                                 }
                             }
@@ -534,7 +567,7 @@ fun HexarhythmApp() {
                                     Box(Modifier.size(48.dp).background(Panel, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
                                         Text("♫", color = Violet, fontSize = 22.sp)
                                     }
-                                    Column(Modifier.weight(1f).padding(start = 12.dp).clickable { playTrack(track) }) {
+                                    Column(Modifier.weight(1f).padding(start = 12.dp).clickable { playTrack(track, importedTracks) }) {
                                         Text(track.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
                                         Text(track.artist + " · On this device", color = Muted, fontSize = 11.sp, maxLines = 1)
                                         Text(formatStorageSize(LocalMusicStore.fileSize(track)), color = Muted, fontSize = 10.sp)
@@ -559,7 +592,7 @@ fun HexarhythmApp() {
                                 }
                             }
                             items(favorites, key = { "favorite_${it.id}" }) { track ->
-                                TrackRow(track, true, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) })
+                                TrackRow(track, true, { playTrack(track, favorites) }, { toggleFavorite(track) }, { addToQueue(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
                             }
                         }
                     }
@@ -579,7 +612,7 @@ fun HexarhythmApp() {
                                 Text("JUMP BACK IN", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(start = 22.dp, top = 16.dp, bottom = 10.dp))
                                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                     items(recentlyPlayed.take(10), key = { "recent_${it.id}" }) { track ->
-                                        DiscoveryTrackCard(track) { playTrack(track) }
+                                        DiscoveryTrackCard(track, { playTrack(track, recentlyPlayed.take(10)) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
                                     }
                                 }
                             }
@@ -590,7 +623,7 @@ fun HexarhythmApp() {
                                 Text("More ${preferredGenre} based on your listening", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 22.dp, bottom = 10.dp))
                                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                     items(personalizedTracks, key = { "personal_${it.id}" }) { track ->
-                                        DiscoveryTrackCard(track) { playTrack(track) }
+                                        DiscoveryTrackCard(track, { playTrack(track, personalizedTracks) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
                                     }
                                 }
                             }
@@ -599,7 +632,7 @@ fun HexarhythmApp() {
                             Text("TRENDING THIS WEEK", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(start = 22.dp, top = 22.dp, bottom = 10.dp))
                             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                 items(trendingTracks.take(20), key = { "trend_${it.id}" }) { track ->
-                                    DiscoveryTrackCard(track) { playTrack(track) }
+                                    DiscoveryTrackCard(track, { playTrack(track, trendingTracks.take(20)) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
                                 }
                             }
                             if (trendingLoading) {
@@ -800,6 +833,40 @@ fun HexarhythmApp() {
                 )
             }
 
+            menuTrack?.let { track ->
+                ModalBottomSheet(
+                    onDismissRequest = { menuTrack = null },
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    containerColor = Panel
+                ) {
+                    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (track.artworkUrl != null) {
+                                AsyncImage(model = track.artworkUrl, contentDescription = "Album artwork", modifier = Modifier.size(56.dp).background(Ink, RoundedCornerShape(10.dp)))
+                            } else {
+                                Box(Modifier.size(56.dp).background(Ink, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { Text("♫", color = Violet, fontSize = 24.sp) }
+                            }
+                            Column(Modifier.padding(start = 14.dp)) {
+                                Text(track.title, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
+                                Text(track.artist, color = Muted, fontSize = 13.sp, maxLines = 1)
+                            }
+                        }
+                        val isFav = favorites.any { it.id == track.id }
+                        listOf(
+                            "Add to queue" to { addToQueue(track) },
+                            "Play next" to { playNext(track) },
+                            (if (isFav) "Remove from favorites" else "Add to favorites") to { toggleFavorite(track) }
+                        ).forEach { (label, action) ->
+                            Text(
+                                label,
+                                fontSize = 16.sp,
+                                modifier = Modifier.fillMaxWidth().clickable { action(); menuTrack = null }.padding(horizontal = 20.dp, vertical = 16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             AnimatedVisibility(visible = selectedTrack != null && !isPlayerExpanded, enter = fadeIn(), exit = fadeOut()) {
                 selectedTrack?.let { track ->
                     Column(Modifier.fillMaxWidth().background(Panel)) {
@@ -907,9 +974,10 @@ private fun formatPlaybackTime(milliseconds: Long): String {
 }
 
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DiscoveryTrackCard(track: Track, onClick: () -> Unit) {
-    Column(Modifier.width((LocalConfiguration.current.screenWidthDp.dp * 0.39f).coerceIn(132.dp, 176.dp)).clickable(onClick = onClick)) {
+private fun DiscoveryTrackCard(track: Track, onClick: () -> Unit, onLongClick: () -> Unit) {
+    Column(Modifier.width((LocalConfiguration.current.screenWidthDp.dp * 0.39f).coerceIn(132.dp, 176.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
         if (track.artworkUrl != null) {
             AsyncImage(model = track.artworkUrl, contentDescription = "Album artwork for ${track.title}", modifier = Modifier.fillMaxWidth().aspectRatio(1f).background(Panel, RoundedCornerShape(12.dp)))
         } else {
@@ -922,10 +990,11 @@ private fun DiscoveryTrackCard(track: Track, onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TrackRow(track: Track, isFavorite: Boolean, onClick: () -> Unit, onFavorite: () -> Unit, onQueue: () -> Unit) {
+fun TrackRow(track: Track, isFavorite: Boolean, onClick: () -> Unit, onFavorite: () -> Unit, onQueue: () -> Unit, onLongClick: (() -> Unit)? = null) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (track.artworkUrl != null) {

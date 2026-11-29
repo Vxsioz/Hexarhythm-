@@ -47,7 +47,7 @@ object AudiusRepository {
                     val user = item.optJSONObject("user")
                     val artist = user?.optString("name")?.takeIf { it.isNotBlank() }
                         ?: item.optString("artist_name").ifBlank { "Unknown artist" }
-                    val artwork = item.optJSONObject("artwork")?.optString("150x150")
+                    val artwork = item.optJSONObject("artwork")?.let { a -> a.optString("480x480").ifBlank { a.optString("150x150") } }
                         ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
                     add(
                         Track(
@@ -83,9 +83,9 @@ object AudiusRepository {
                     val item = data.optJSONObject(index) ?: continue
                     val id = item.opt("id")?.toString()?.takeIf { it.isNotBlank() } ?: continue
                     val user = item.optJSONObject("user")
-                    val artwork = item.optJSONObject("artwork")?.optString("150x150")
+                    val artwork = item.optJSONObject("artwork")?.let { a -> a.optString("480x480").ifBlank { a.optString("150x150") } }
                         ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
-                        ?: item.optJSONObject("artwork")?.optString("150x150")
+                        ?: item.optJSONObject("artwork")?.let { a -> a.optString("480x480").ifBlank { a.optString("150x150") } }
                             ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
                     add(Track(
                         id = id,
