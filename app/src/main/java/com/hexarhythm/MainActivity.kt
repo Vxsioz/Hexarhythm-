@@ -328,7 +328,7 @@ fun HexarhythmApp() {
             isSearching = true
             searchError = null
             val audiusRequest = async(Dispatchers.IO) { runCatching { AudiusRepository.searchTracks(query) } }
-            val appleRequest = kotlinx.coroutines.async(Dispatchers.IO) { runCatching { AppleMusicRepository.searchSongs(query) } }
+            val appleRequest = async(Dispatchers.IO) { runCatching { AppleMusicRepository.searchSongs(query) } }
             val results = coroutineScope {
                 audiusRequest.await() to appleRequest.await()
             }
