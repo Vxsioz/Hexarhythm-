@@ -697,6 +697,15 @@ fun HexarhythmApp() {
                         }
                     }
                 }
+                "Upload" -> {
+                    Column(Modifier.weight(1f)) {
+                        CommunityUploadScreen(
+                            onPlay = { track -> playTrack(track) },
+                            onFavorite = { track -> toggleFavorite(track) },
+                            isFavorite = { track -> favorites.any { it.id == track.id } }
+                        )
+                    }
+                }
                 "Library" -> {
                     val view = libraryView
                     val playlist = view?.takeIf { it.startsWith("playlist:") }?.let { v -> playlists.firstOrNull { it.id == v.removePrefix("playlist:") } }
@@ -1261,7 +1270,7 @@ fun HexarhythmApp() {
                 contentColor = Violet,
                 tonalElevation = 0.dp
             ) {
-                listOf("Home", "Search", "Queue", "Library").forEach { tab ->
+                listOf("Home", "Search", "Queue", "Upload", "Library").forEach { tab ->
                     val selected = selectedTab == tab
                     NavigationBarItem(
                         selected = selected,
@@ -1273,6 +1282,7 @@ fun HexarhythmApp() {
                                     "Search" -> Icons.Rounded.Search
                                     "Queue" -> Icons.Rounded.QueueMusic
                                     "Library" -> Icons.Rounded.LibraryMusic
+                                    "Upload" -> Icons.Rounded.CloudUpload
                                     else -> Icons.Rounded.Settings
                                 },
                                 contentDescription = tab,
