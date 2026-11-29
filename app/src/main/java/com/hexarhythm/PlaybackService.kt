@@ -1,28 +1,169 @@
 package com.hexarhythm
 
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import kotlin.math.max
 
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
+    private lateinit var activePlayer: ExoPlayer
+    private lateinit var standbyPlayer: ExoPlayer
+    private val handler = Handler(Looper.getMainLooper())
+    private val crossfadeDurationMs = 4_000L
+    private var preloadedIndex = -1
+    private var fading = false
+    private var fadeStartPositionMs = 0L
+
+    private val playerListener = object : Player.Listener {
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (!fading) {
+                preloadedIndex = -1
+                prepareNextTrack()
+            }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (fading) {
+                if (isPlaying) standbyPlayer.play() else standbyPlayer.pause()
+            }
+        }
+
+        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            if (fading) {
+                cancelCrossfade()
+            }
+        }
+    }
+
+    private val monitor = object : Runnable {
+        override fun run() {
+            if (!::activePlayer.isInitialized || !::standbyPlayer.isInitialized) return
+            maybeStartCrossfade()
+            handler.postDelayed(this, 200L)
+        }
+    }
+
+    private val fadeTicker = object : Runnable {
+        override fun run() {
+            if (!fading) return
+            val elapsed = max(0L, activePlayer.currentPosition - fadeStartPositionMs)
+            val progress = (elapsed.toFloat() / crossfadeDurationMs).coerceIn(0f, 1f)
+            activePlayer.volume = AudioEngine.equalPowerFadeGain(progress, false)
+            standbyPlayer.volume = AudioEngine.equalPowerFadeGain(progress, true)
+
+            if (progress >= 1f) {
+                finishCrossfade()
+            } else {
+                handler.postDelayed(this, 50L)
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
-        val player = ExoPlayer.Builder(this).build()
-        mediaSession = MediaSession.Builder(this, player).build()
+        activePlayer = ExoPlayer.Builder(this).build()
+        standbyPlayer = ExoPlayer.Builder(this).build()
+        activePlayer.addListener(playerListener)
+        mediaSession = MediaSession.Builder(this, activePlayer).build()
+        handler.post(monitor)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
         return mediaSession
     }
 
-    override fun onDestroy() {
-        mediaSession?.run {
-            player.release()
-            release()
+    private fun maybeStartCrossfade() {
+        if (fading || !activePlayer.isPlaying || !activePlayer.isCommandAvailable(Player.COMMAND_GET_TIMELINE)) return
+        if (!activePlayer.hasNextMediaItem()) return
+
+        val nextIndex = activePlayer.currentMediaItemIndex + 1
+        if (preloadedIndex != nextIndex || standbyPlayer.playbackState != Player.STATE_READY) return
+
+        val duration = activePlayer.duration
+        if (duration <= crossfadeDurationMs) return
+        if (activePlayer.currentPosition >= duration - crossfadeDurationMs) {
+            fading = true
+            fadeStartPositionMs = activePlayer.currentPosition
+            standbyPlayer.volume = 0f
+            standbyPlayer.play()
+            handler.post(fadeTicker)
         }
+    }
+
+    private fun prepareNextTrack() {
+        if (!::activePlayer.isInitialized || !::standbyPlayer.isInitialized || fading) return
+        if (!activePlayer.hasNextMediaItem()) {
+            standbyPlayer.pause()
+            standbyPlayer.stop()
+            standbyPlayer.clearMediaItems()
+            standbyPlayer.volume = 0f
+            preloadedIndex = -1
+            return
+        }
+
+        val nextIndex = activePlayer.currentMediaItemIndex + 1
+        val items = (0 until activePlayer.mediaItemCount).map { activePlayer.getMediaItemAt(it) }
+        standbyPlayer.pause()
+        standbyPlayer.stop()
+        standbyPlayer.clearMediaItems()
+        standbyPlayer.setMediaItems(items, nextIndex, C.TIME_UNSET)
+        standbyPlayer.volume = 0f
+        preloadedIndex = nextIndex
+        standbyPlayer.prepare()
+    }
+
+    private fun cancelCrossfade() {
+        handler.removeCallbacks(fadeTicker)
+        fading = false
+        activePlayer.volume = 1f
+        standbyPlayer.pause()
+        standbyPlayer.volume = 0f
+        preloadedIndex = -1
+        prepareNextTrack()
+    }
+
+    private fun finishCrossfade() {
+        handler.removeCallbacks(fadeTicker)
+        val previousPlayer = activePlayer
+        val nextPlayer = standbyPlayer
+        nextPlayer.volume = 1f
+        nextPlayer.play()
+        previousPlayer.removeListener(playerListener)
+        mediaSession?.setPlayer(nextPlayer)
+
+        activePlayer = nextPlayer
+        standbyPlayer = previousPlayer
+        activePlayer.addListener(playerListener)
+        fading = false
+        preloadedIndex = -1
+
+        standbyPlayer.pause()
+        standbyPlayer.volume = 0f
+        standbyPlayer.stop()
+        standbyPlayer.clearMediaItems()
+        prepareNextTrack()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(monitor)
+        handler.removeCallbacks(fadeTicker)
+        mediaSession?.release()
         mediaSession = null
+        if (::activePlayer.isInitialized) {
+            activePlayer.removeListener(playerListener)
+            activePlayer.release()
+        }
+        if (::standbyPlayer.isInitialized) {
+            standbyPlayer.removeListener(playerListener)
+            standbyPlayer.release()
+        }
         super.onDestroy()
     }
 }
