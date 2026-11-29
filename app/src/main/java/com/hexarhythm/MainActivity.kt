@@ -55,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -99,6 +100,8 @@ fun HexarhythmApp() {
     var isSearching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val artworkWidth = (screenWidth * 0.82f).coerceAtMost(380.dp)
     var trendingTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
     var recentlyPlayed by remember { mutableStateOf(TrackStore.loadRecentTracks(context)) }
     var recentSearches by remember { mutableStateOf(TrackStore.loadSearches(context)) }
@@ -257,8 +260,8 @@ fun HexarhythmApp() {
                     }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("HEXARHYTHM", fontSize = 16.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp, maxLines = 1)
-                        Text("YOUR SOUND. YOUR SPACE.", color = Muted, fontSize = 8.sp, letterSpacing = 1.1.sp, maxLines = 1)
+                        Text("HEXARHYTHM", fontSize = 14.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp, maxLines = 1, softWrap = false)
+                        Text("YOUR SOUND. YOUR SPACE.", color = Muted, fontSize = 7.sp, letterSpacing = 0.8.sp, maxLines = 1, softWrap = false)
                     }
                     Text("●", color = Color(0xFF54D6C8), fontSize = 11.sp)
                 }
@@ -531,7 +534,7 @@ fun HexarhythmApp() {
                         AsyncImage(
                             model = track.artworkUrl,
                             contentDescription = "Album artwork",
-                            modifier = Modifier.fillMaxWidth(0.82f).aspectRatio(1f).background(Panel, RoundedCornerShape(24.dp))
+                            modifier = Modifier.width(artworkWidth).aspectRatio(1f).background(Panel, RoundedCornerShape(24.dp))
                         )
                     } else {
                         Box(
@@ -728,7 +731,7 @@ private fun formatPlaybackTime(milliseconds: Long): String {
 
 @Composable
 private fun DiscoveryTrackCard(track: Track, onClick: () -> Unit) {
-    Column(Modifier.width(148.dp).clickable(onClick = onClick)) {
+    Column(Modifier.width((LocalConfiguration.current.screenWidthDp.dp * 0.39f).coerceIn(132.dp, 176.dp)).clickable(onClick = onClick)) {
         if (track.artworkUrl != null) {
             AsyncImage(model = track.artworkUrl, contentDescription = "Album artwork for ${track.title}", modifier = Modifier.fillMaxWidth().aspectRatio(1f).background(Panel, RoundedCornerShape(12.dp)))
         } else {
