@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -83,6 +84,9 @@ fun HexarhythmApp() {
     var searchError by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     var isPlaying by remember { mutableStateOf(false) }
+    var isPlayerExpanded by remember { mutableStateOf(false) }
+    var playbackPosition by remember { mutableStateOf(0L) }
+    var playbackDuration by remember { mutableStateOf(0L) }
     var favorites by remember { mutableStateOf(TrackStore.loadFavorites(context)) }
     var player by remember { mutableStateOf<MediaController?>(null) }
 
@@ -101,8 +105,11 @@ fun HexarhythmApp() {
 
     LaunchedEffect(player) {
         while (player != null) {
-            isPlaying = player?.isPlaying == true
-            kotlinx.coroutines.delay(300)
+            val activePlayer = player
+            isPlaying = activePlayer?.isPlaying == true
+            playbackPosition = activePlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L
+            playbackDuration = activePlayer?.duration?.takeIf { it > 0L } ?: 0L
+            kotlinx.coroutines.delay(400)
         }
     }
 
@@ -279,9 +286,75 @@ fun HexarhythmApp() {
                 }
             }
 
-            selectedTrack?.let { track ->
+            if (selectedTrack != null && isPlayerExpanded) {
+                val track = selectedTrack!!
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp, vertical = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text("NOW PLAYING", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    Spacer(Modifier.height(24.dp))
+                    if (track.artworkUrl != null) {
+                        AsyncImage(
+                            model = track.artworkUrl,
+                            contentDescription = "Album artwork",
+                            modifier = Modifier.size(260.dp).background(Panel, RoundedCornerShape(24.dp))
+                        )
+                    } else {
+                        Box(
+                            Modifier.size(260.dp).background(
+                                Brush.linearGradient(listOf(Color(0xFF392B65), Color(0xFF172D3D))),
+                                RoundedCornerShape(24.dp)
+                            ),
+                            contentAlignment = Alignment.Center
+                        ) { Text("♫", fontSize = 82.sp, color = Color.White) }
+                    }
+                    Spacer(Modifier.height(26.dp))
+                    Text(track.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(track.artist, color = Muted, fontSize = 15.sp, maxLines = 1)
+                    Spacer(Modifier.height(20.dp))
+                    Slider(
+                        value = if (playbackDuration > 0L) playbackPosition.coerceAtMost(playbackDuration).toFloat() else 0f,
+                        onValueChange = { playbackPosition = it.toLong() },
+                        onValueChangeFinished = { player?.seekTo(playbackPosition) },
+                        valueRange = 0f..(playbackDuration.coerceAtLeast(1L).toFloat())
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(formatPlaybackTime(playbackPosition), color = Muted, fontSize = 11.sp)
+                        Text(formatPlaybackTime(playbackDuration), color = Muted, fontSize = 11.sp)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("⏮", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable {
+                            player?.seekToPreviousMediaItem()
+                        }.padding(14.dp))
+                        Text(
+                            if (isPlaying) "Ⅱ" else "▶",
+                            color = Violet,
+                            fontSize = 38.sp,
+                            modifier = Modifier.clickable {
+                                if (isPlaying) player?.pause() else player?.play()
+                                isPlaying = !isPlaying
+                            }.padding(horizontal = 26.dp, vertical = 10.dp)
+                        )
+                        Text("⏭", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable {
+                            player?.seekToNextMediaItem()
+                        }.padding(14.dp))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text("MINIMIZE PLAYER", color = Muted, fontSize = 10.sp, letterSpacing = 1.5.sp,
+                        modifier = Modifier.clickable { isPlayerExpanded = false }.padding(12.dp))
+                }
+            }
+
+            selectedTrack?.takeIf { !isPlayerExpanded }?.let { track ->
                 Row(
-                    modifier = Modifier.fillMaxWidth().background(Panel).padding(horizontal = 14.dp, vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth().background(Panel).clickable { isPlayerExpanded = true }.padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -334,6 +407,11 @@ fun HexarhythmApp() {
             }
         }
     }
+}
+
+private fun formatPlaybackTime(milliseconds: Long): String {
+    val totalSeconds = (milliseconds.coerceAtLeast(0L) / 1000L).toInt()
+    return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
 }
 
 @Composable
