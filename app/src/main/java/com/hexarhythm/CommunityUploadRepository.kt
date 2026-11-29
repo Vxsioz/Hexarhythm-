@@ -1,0 +1,196 @@
+package com.hexarhythm
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.UUID
+
+data class CommunityTrack(
+    val id: String,
+    val title: String,
+    val artist: String,
+    val storagePath: String,
+    val durationSeconds: Int,
+    val starCount: Int,
+    val uploaderId: String,
+    val createdAt: String
+) {
+    val streamUrl: String
+        get() = "${CommunityUploadRepository.baseUrl}/storage/v1/object/public/community-audio/$storagePath"
+}
+
+object CommunityUploadRepository {
+    private const val PREFS = "community_upload_auth"
+    private const val ACCESS_TOKEN = "access_token"
+    private const val USER_ID = "user_id"
+    internal val baseUrl: String get() = BuildConfig.SUPABASE_URL.trimEnd('/')
+    private val apiKey: String get() = BuildConfig.SUPABASE_ANON_KEY
+    val isConfigured: Boolean get() = baseUrl.startsWith("https://") && apiKey.isNotBlank()
+    fun currentUserId(context: Context): String? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(USER_ID, null)
+    private fun token(context: Context): String? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ACCESS_TOKEN, null)
+
+    private fun request(
+        context: Context,
+        path: String,
+        method: String = "GET",
+        body: ByteArray? = null,
+        contentType: String = "application/json",
+        authenticated: Boolean = false,
+        extraHeaders: Map<String, String> = emptyMap()
+    ): String {
+        check(isConfigured) { "Supabase is not configured yet." }
+        val connection = (URL("$baseUrl$path").openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 15000
+            readTimeout = 30000
+            setRequestProperty("apikey", apiKey)
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Authorization", "Bearer ${if (authenticated) token(context).orEmpty() else apiKey}")
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", contentType)
+            }
+            extraHeaders.forEach { (key, value) -> setRequestProperty(key, value) }
+        }
+        try {
+            if (body != null) connection.outputStream.use { it.write(body) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) {
+                val message = runCatching { JSONObject(response).optString("message").ifBlank { JSONObject(response).optString("msg") } }.getOrNull()
+                throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "Server request failed ($status).")
+            }
+            return response
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    suspend fun signIn(context: Context, email: String, password: String, createAccount: Boolean): String =
+        withContext(Dispatchers.IO) {
+            val path = if (createAccount) "/auth/v1/signup" else "/auth/v1/token?grant_type=password"
+            val body = JSONObject().put("email", email.trim()).put("password", password).toString().toByteArray()
+            val response = JSONObject(request(context, path, "POST", body))
+            val accessToken = response.optString("access_token")
+            val user = response.optJSONObject("user") ?: response
+            val userId = user.optString("id")
+            if (accessToken.isBlank() || userId.isBlank()) {
+                if (createAccount) throw IllegalStateException("Account created. Check your email if confirmation is enabled, then sign in.")
+                throw IllegalStateException("Sign-in did not return a session.")
+            }
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(ACCESS_TOKEN, accessToken).putString(USER_ID, userId).apply()
+            userId
+        }
+
+    fun signOut(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+    }
+
+    suspend fun loadFeed(context: Context): List<CommunityTrack> = withContext(Dispatchers.IO) {
+        val raw = request(context, "/rest/v1/community_tracks?select=*&order=created_at.desc&limit=100")
+        val array = JSONArray(raw)
+        buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                add(CommunityTrack(
+                    id = item.optString("id"),
+                    title = item.optString("title"),
+                    artist = item.optString("artist"),
+                    storagePath = item.optString("storage_path"),
+                    durationSeconds = item.optInt("duration_seconds"),
+                    starCount = item.optInt("star_count"),
+                    uploaderId = item.optString("uploader_id"),
+                    createdAt = item.optString("created_at")
+                ))
+            }
+        }
+    }
+
+    suspend fun upload(
+        context: Context,
+        uri: Uri,
+        title: String,
+        artist: String,
+        durationSeconds: Int,
+        fileSize: Long,
+        mimeType: String
+    ): CommunityTrack = withContext(Dispatchers.IO) {
+        val userId = currentUserId(context) ?: error("Sign in before uploading.")
+        require(durationSeconds in 1..600) { "Uploads must be 10 minutes or shorter." }
+        require(fileSize in 1..(45L * 1024L * 1024L)) { "File must be smaller than 45 MB." }
+        val safeName = UUID.randomUUID().toString() + ".audio"
+        val path = "$userId/$safeName"
+        val encodedPath = path.split("/").joinToString("/") { URLEncoder.encode(it, "UTF-8") }
+        val connection = (URL("$baseUrl/storage/v1/object/community-audio/$encodedPath").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 20000
+            readTimeout = 60000
+            doOutput = true
+            setFixedLengthStreamingMode(fileSize)
+            setRequestProperty("apikey", apiKey)
+            setRequestProperty("Authorization", "Bearer ${token(context).orEmpty()}")
+            setRequestProperty("Content-Type", mimeType.ifBlank { "application/octet-stream" })
+            setRequestProperty("x-upsert", "false")
+        }
+        try {
+            val input = context.contentResolver.openInputStream(uri) ?: error("Could not read selected audio.")
+            input.use { source ->
+                connection.outputStream.use { target -> source.copyTo(target, 64 * 1024) }
+            }
+            val status = connection.responseCode
+            if (status !in 200..299) {
+                val message = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                throw IllegalStateException("Audio upload failed ($status): ${message.take(180)}")
+            }
+        } finally {
+            connection.disconnect()
+        }
+        val payload = JSONObject()
+            .put("uploader_id", userId)
+            .put("title", title.trim().take(100))
+            .put("artist", artist.trim().take(100))
+            .put("storage_path", path)
+            .put("duration_seconds", durationSeconds)
+        val created = JSONObject(request(
+            context,
+            "/rest/v1/community_tracks?select=*",
+            "POST",
+            payload.toString().toByteArray(),
+            extraHeaders = mapOf("Prefer" to "return=representation"),
+            authenticated = true
+        ))
+        val row = created.optJSONArray("data")?.optJSONObject(0)
+            ?: created.optJSONArray("")?.optJSONObject(0)
+            ?: runCatching { JSONArray(request(context, "/rest/v1/community_tracks?select=*&storage_path=eq.${URLEncoder.encode(path, "UTF-8")}")).optJSONObject(0) }.getOrNull()
+            ?: error("Upload completed but the public track record could not be loaded.")
+        CommunityTrack(row.optString("id"), row.optString("title"), row.optString("artist"), row.optString("storage_path"), row.optInt("duration_seconds"), row.optInt("star_count"), row.optString("uploader_id"), row.optString("created_at"))
+    }
+
+    suspend fun setStar(context: Context, trackId: String, starred: Boolean) = withContext(Dispatchers.IO) {
+        val userId = currentUserId(context) ?: error("Sign in to rate uploads.")
+        if (starred) {
+            val payload = JSONObject().put("track_id", trackId).put("user_id", userId).toString().toByteArray()
+            request(context, "/rest/v1/community_track_stars", "POST", payload, extraHeaders = mapOf("Prefer" to "resolution=ignore-duplicates,return=minimal"), authenticated = true)
+        } else {
+            request(context, "/rest/v1/community_track_stars?track_id=eq.${URLEncoder.encode(trackId, "UTF-8")}&user_id=eq.${URLEncoder.encode(userId, "UTF-8")}", "DELETE", authenticated = true)
+        }
+    }
+
+    fun fileSize(context: Context, uri: Uri): Long {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) return cursor.getLong(0).coerceAtLeast(0L)
+        }
+        return -1L
+    }
+}
