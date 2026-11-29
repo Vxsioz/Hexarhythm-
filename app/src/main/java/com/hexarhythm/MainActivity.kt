@@ -630,38 +630,60 @@ fun HexarhythmApp() {
 
             AnimatedVisibility(visible = selectedTrack != null && !isPlayerExpanded, enter = fadeIn(), exit = fadeOut()) {
                 selectedTrack?.let { track ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().background(Panel).clickable { isPlayerExpanded = true }.padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        Modifier.size(42.dp).background(
-                            Brush.linearGradient(listOf(Violet, Color(0xFF315B64))),
-                            RoundedCornerShape(10.dp)
-                        ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("♫", color = Ink, fontSize = 22.sp)
-                    }
-                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text(track.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text(track.artist, color = Muted, fontSize = 12.sp, maxLines = 1)
-                    }
-                    Text(
-                        if (isPlaying) "Ⅱ" else "▶",
-                        color = Violet,
-                        fontSize = 22.sp,
-                        modifier = Modifier.clickable {
-                            if (isPlaying) {
-                                player?.pause()
-                                isPlaying = false
+                    Column(Modifier.fillMaxWidth().background(Panel)) {
+                        Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0xFF30313D))) {
+                            Box(
+                                Modifier.fillMaxWidth(
+                                    if (playbackDuration > 0L) (playbackPosition.toFloat() / playbackDuration).coerceIn(0f, 1f) else 0f
+                                ).height(2.dp).background(Violet)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable { isPlayerExpanded = true }.padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (track.artworkUrl != null) {
+                                AsyncImage(
+                                    model = track.artworkUrl,
+                                    contentDescription = "Now playing artwork",
+                                    modifier = Modifier.size(44.dp).background(Color(0xFF252633), RoundedCornerShape(8.dp))
+                                )
                             } else {
-                                player?.play()
-                                isPlaying = true
+                                Box(
+                                    Modifier.size(44.dp).background(
+                                        Brush.linearGradient(listOf(Violet, Color(0xFF315B64))),
+                                        RoundedCornerShape(8.dp)
+                                    ),
+                                    contentAlignment = Alignment.Center
+                                ) { Text("♫", color = Ink, fontSize = 22.sp) }
                             }
-                        }.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
+                            Column(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp)) {
+                                Text(track.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
+                                Text(track.artist, color = Muted, fontSize = 11.sp, maxLines = 1)
+                            }
+                            Text("⏮", color = Color.White, fontSize = 17.sp, modifier = Modifier.clickable {
+                                player?.seekToPreviousMediaItem()
+                            }.padding(horizontal = 5.dp, vertical = 10.dp))
+                            Text(
+                                if (isPlaying) "Ⅱ" else "▶",
+                                color = Violet,
+                                fontSize = 21.sp,
+                                modifier = Modifier.clickable {
+                                    if (isPlaying) player?.pause() else player?.play()
+                                    isPlaying = !isPlaying
+                                }.padding(horizontal = 7.dp, vertical = 8.dp)
+                            )
+                            Text("⏭", color = Color.White, fontSize = 17.sp, modifier = Modifier.clickable {
+                                player?.seekToNextMediaItem()
+                            }.padding(horizontal = 5.dp, vertical = 10.dp))
+                            Text(
+                                "⤨",
+                                color = if (crossfadeEnabled) Violet else Muted,
+                                fontSize = 20.sp,
+                                modifier = Modifier.clickable { showCrossfadeControls = true }.padding(start = 7.dp, end = 3.dp, top = 8.dp, bottom = 8.dp)
+                            )
+                        }
+                    }
                 }
             }
 
