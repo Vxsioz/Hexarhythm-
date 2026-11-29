@@ -4,8 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val supabaseUrl = providers.gradleProperty("SUPABASE_URL").orElse("").get()
-val supabaseAnonKey = providers.gradleProperty("SUPABASE_ANON_KEY").orElse("").get()
+val supabaseUrl = providers.environmentVariable("SUPABASE_URL").orElse(providers.gradleProperty("SUPABASE_URL")).orElse("").get()
+val supabaseAnonKey = providers.environmentVariable("SUPABASE_ANON_KEY").orElse(providers.gradleProperty("SUPABASE_ANON_KEY")).orElse("").get()
 
 android {
     namespace = "com.hexarhythm"
