@@ -33,20 +33,61 @@ data class CatalogSearchResult(
 )
 
 object CatalogRepository {
-    private val searchProviders = listOf(AudiusCatalogProvider, AppleCatalogProvider)
+    private data class CacheEntry<T>(val value: T, val savedAt: Long)
 
-    suspend fun searchTracks(query: String): CatalogSearchResult = coroutineScope {
-        val audius = async { runCatching { searchProviders[0].search(query) } }
-        val apple = async { runCatching { searchProviders[1].search(query) } }
-        val audiusResult = audius.await()
-        val appleResult = apple.await()
-        CatalogSearchResult(
-            audiusTracks = audiusResult.getOrDefault(emptyList()),
-            appleTracks = appleResult.getOrDefault(emptyList()),
-            audiusError = audiusResult.exceptionOrNull(),
-            appleError = appleResult.exceptionOrNull()
-        )
+    private const val SEARCH_CACHE_MS = 2 * 60 * 1000L
+    private const val TRENDING_CACHE_MS = 5 * 60 * 1000L
+
+    private val searchProviders = listOf(AudiusCatalogProvider, AppleCatalogProvider)
+    private val searchCache = mutableMapOf<String, CacheEntry<CatalogSearchResult>>()
+    private var trendingCache: CacheEntry<List<Track>>? = null
+
+    suspend fun searchTracks(query: String): CatalogSearchResult {
+        val normalized = query.trim()
+        if (normalized.isEmpty()) return CatalogSearchResult(emptyList(), emptyList())
+
+        val cacheKey = normalized.lowercase()
+        synchronized(searchCache) {
+            searchCache[cacheKey]?.takeIf { System.currentTimeMillis() - it.savedAt < SEARCH_CACHE_MS }
+                ?.let { return it.value }
+        }
+
+        val result = coroutineScope {
+            val audius = async { runCatching { searchProviders[0].search(normalized) } }
+            val apple = async { runCatching { searchProviders[1].search(normalized) } }
+            val audiusResult = audius.await()
+            val appleResult = apple.await()
+            CatalogSearchResult(
+                audiusTracks = audiusResult.getOrDefault(emptyList()),
+                appleTracks = appleResult.getOrDefault(emptyList()),
+                audiusError = audiusResult.exceptionOrNull(),
+                appleError = appleResult.exceptionOrNull()
+            )
+        }
+
+        if (result.audiusTracks.isNotEmpty() || result.appleTracks.isNotEmpty()) {
+            synchronized(searchCache) {
+                searchCache[cacheKey] = CacheEntry(result, System.currentTimeMillis())
+                if (searchCache.size > 40) {
+                    val oldestKey = searchCache.minByOrNull { it.value.savedAt }?.key
+                    if (oldestKey != null) searchCache.remove(oldestKey)
+                }
+            }
+        }
+        return result
     }
 
-    suspend fun trendingTracks(): List<Track> = AudiusCatalogProvider.trending()
+    suspend fun trendingTracks(): List<Track> {
+        synchronized(searchCache) {
+            trendingCache?.takeIf { System.currentTimeMillis() - it.savedAt < TRENDING_CACHE_MS }
+                ?.let { return it.value }
+        }
+        val tracks = AudiusCatalogProvider.trending()
+        if (tracks.isNotEmpty()) {
+            synchronized(searchCache) {
+                trendingCache = CacheEntry(tracks, System.currentTimeMillis())
+            }
+        }
+        return tracks
+    }
 }
