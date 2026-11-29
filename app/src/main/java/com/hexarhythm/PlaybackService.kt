@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.media3.common.C
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -68,8 +69,16 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        activePlayer = ExoPlayer.Builder(this).build()
-        standbyPlayer = ExoPlayer.Builder(this).build()
+        val musicAudioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
+        activePlayer = ExoPlayer.Builder(this).build().apply {
+            setAudioAttributes(musicAudioAttributes, true)
+        }
+        standbyPlayer = ExoPlayer.Builder(this).build().apply {
+            setAudioAttributes(musicAudioAttributes, true)
+        }
         activePlayer.addListener(playerListener)
         mediaSession = MediaSession.Builder(this, activePlayer).build()
         handler.post(monitor)
