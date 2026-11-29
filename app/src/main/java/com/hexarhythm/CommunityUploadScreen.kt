@@ -9,6 +9,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudUpload
@@ -16,6 +19,8 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,6 +29,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +57,8 @@ fun CommunityUploadScreen(
     var termsAccepted by remember { mutableStateOf(false) }
     var profile by remember { mutableStateOf<CommunityProfile?>(null) }
     var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+    var policyPage by remember { mutableStateOf<String?>(null) }
     var title by remember { mutableStateOf("") }
     var artist by remember { mutableStateOf("") }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
@@ -166,17 +176,45 @@ fun CommunityUploadScreen(
                         OutlinedTextField(username, { username = it.take(24) }, modifier = Modifier.fillMaxWidth(), label = { Text("Wanted username") }, singleLine = true)
                         Spacer(Modifier.height(8.dp))
                     }
-                    OutlinedTextField(email, { email = it.trim() }, modifier = Modifier.fillMaxWidth(), label = { Text("Gmail address") }, singleLine = true)
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it.filterNot(Char::isWhitespace) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Gmail address") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                    )
                     if (createAccount) {
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(ageText, { ageText = it.filter(Char::isDigit).take(3) }, modifier = Modifier.fillMaxWidth(), label = { Text("Age") }, singleLine = true)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = termsAccepted, onCheckedChange = { termsAccepted = it })
-                            Text("I agree to the Terms of Service and Privacy Policy.", color = UploadMuted, fontSize = 11.sp)
+                            Text("I agree to the", color = UploadMuted, fontSize = 11.sp)
+                            Spacer(Modifier.width(3.dp))
+                            Text("Terms of Service", color = UploadViolet, fontSize = 11.sp, modifier = Modifier.clickable { policyPage = "Terms of Service" })
+                            Text(" and ", color = UploadMuted, fontSize = 11.sp)
+                            Text("Privacy Policy", color = UploadViolet, fontSize = 11.sp, modifier = Modifier.clickable { policyPage = "Privacy Policy" })
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(password, { password = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true)
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Password") },
+                        singleLine = true,
+                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        trailingIcon = {
+                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                Icon(
+                                    imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                                    tint = UploadMuted
+                                )
+                            }
+                        }
+                    )
                     Spacer(Modifier.height(12.dp))
                     Button(
                         enabled = !busy && email.endsWith("@gmail.com", ignoreCase = true) && password.length >= 6 &&
