@@ -149,9 +149,10 @@ object LyricsRepository {
             else {
                 val text = line.replace(pattern, "").trim()
                 if (text.isBlank()) emptyList()
-                else matches.map { match ->
+                else matches.mapNotNull { match ->
                     val minutes = match.groupValues[1].toLong()
                     val seconds = match.groupValues[2].toLong()
+                    if (seconds !in 0L..59L) return@mapNotNull null
                     val fraction = match.groupValues[3].padEnd(3, '0').take(3).ifBlank { "000" }.toLong()
                     LyricLine((minutes * 60 + seconds) * 1000 + fraction, text)
                 }
