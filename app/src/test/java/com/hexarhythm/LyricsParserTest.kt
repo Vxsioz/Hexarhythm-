@@ -1,0 +1,47 @@
+package com.hexarhythm
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LyricsParserTest {
+    @Test
+    fun parsesMinutesSecondsAndFractionalTimestamps() {
+        val lines = LyricsRepository.parseLrc(
+            "[00:01.2]First line\n[02:03.45]Second line\n[03:04.567]Third line"
+        )
+
+        assertEquals(3, lines.size)
+        assertEquals(1200L, lines[0].timestampMs)
+        assertEquals(123450L, lines[1].timestampMs)
+        assertEquals(184567L, lines[2].timestampMs)
+        assertEquals("First line", lines[0].text)
+    }
+
+    @Test
+    fun expandsMultipleTimestampsOnOneLine() {
+        val lines = LyricsRepository.parseLrc("[00:01.00][00:02.50]Repeated lyric")
+
+        assertEquals(listOf(1000L, 2500L), lines.map { it.timestampMs })
+        assertTrue(lines.all { it.text == "Repeated lyric" })
+    }
+
+    @Test
+    fun ignoresMetadataAndMalformedLines() {
+        val lines = LyricsRepository.parseLrc(
+            "[ar:Artist]\nnot a timestamp\n[00:03.00]Valid lyric\n[00:99.00]"
+        )
+
+        assertEquals(1, lines.size)
+        assertEquals("Valid lyric", lines.single().text)
+    }
+
+    @Test
+    fun sortsLinesByTimestamp() {
+        val lines = LyricsRepository.parseLrc(
+            "[00:05.00]Later\n[00:02.00]Earlier"
+        )
+
+        assertEquals(listOf("Earlier", "Later"), lines.map { it.text })
+    }
+}
