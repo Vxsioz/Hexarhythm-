@@ -338,7 +338,7 @@ fun HexarhythmApp() {
     LaunchedEffect(trendingRetry) {
         trendingLoading = true
         trendingError = false
-        val result = runCatching { AudiusRepository.trendingTracks() }
+        val result = runCatching { CatalogRepository.trendingTracks() }
         trendingTracks = result.getOrDefault(emptyList())
         trendingError = result.isFailure
         trendingLoading = false
@@ -349,16 +349,12 @@ fun HexarhythmApp() {
             delay(400)
             isSearching = true
             searchError = null
-            val audiusRequest = async(Dispatchers.IO) { runCatching { AudiusRepository.searchTracks(query) } }
-            val appleRequest = async(Dispatchers.IO) { runCatching { AppleMusicRepository.searchSongs(query) } }
-            val results = coroutineScope {
-                audiusRequest.await() to appleRequest.await()
-            }
-            searchResults = results.first.getOrDefault(emptyList())
-            mainstreamResults = results.second.getOrDefault(emptyList())
+            val results = CatalogRepository.searchTracks(query)
+            searchResults = results.audiusTracks
+            mainstreamResults = results.appleTracks
             if (searchResults.isEmpty() && mainstreamResults.isEmpty()) {
-                searchError = results.first.exceptionOrNull()?.message
-                    ?: results.second.exceptionOrNull()?.message
+                searchError = results.audiusError?.message
+                    ?: results.appleError?.message
                     ?: "No catalogue providers returned results."
             } else {
                 TrackStore.addSearch(context, query.trim())
