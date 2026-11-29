@@ -185,6 +185,22 @@ fun HexarhythmApp() {
         }
     }
 
+    val preferredGenre = remember(recentlyPlayed) {
+        recentlyPlayed.map { it.genre.trim() }
+            .filter { it.isNotBlank() }
+            .groupingBy { it }
+            .eachCount()
+            .maxByOrNull { it.value }
+            ?.key
+    }
+    val personalizedTracks = remember(recentlyPlayed, trendingTracks, preferredGenre) {
+        if (preferredGenre.isNullOrBlank()) emptyList()
+        else trendingTracks.filter { track ->
+            track.genre.equals(preferredGenre, ignoreCase = true) &&
+                recentlyPlayed.none { recent -> recent.id == track.id }
+        }.take(10)
+    }
+
     val activeLyricIndex = lyrics?.lines?.indexOfLast { it.timestampMs <= playbackPosition } ?: -1
 
     LaunchedEffect(showLyrics, activeLyricIndex) {
@@ -452,6 +468,17 @@ fun HexarhythmApp() {
                                 Text("JUMP BACK IN", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(start = 22.dp, top = 16.dp, bottom = 10.dp))
                                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                     items(recentlyPlayed.take(10), key = { "recent_${it.id}" }) { track ->
+                                        DiscoveryTrackCard(track) { playTrack(track) }
+                                    }
+                                }
+                            }
+                        }
+                        if (personalizedTracks.isNotEmpty() && preferredGenre != null) {
+                            item {
+                                Text("MADE FOR YOUR ROTATION", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(start = 22.dp, top = 22.dp, bottom = 4.dp))
+                                Text("More ${preferredGenre} based on your listening", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 22.dp, bottom = 10.dp))
+                                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    items(personalizedTracks, key = { "personal_${it.id}" }) { track ->
                                         DiscoveryTrackCard(track) { playTrack(track) }
                                     }
                                 }
