@@ -167,9 +167,13 @@ fun HexarhythmApp() {
         }
     }
 
-    DisposableEffect(player, searchResults, favorites) {
+    DisposableEffect(player, searchResults, favorites, importedTracks) {
         val controller = player
         val listener = object : Player.Listener {
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                queueVersion++
+            }
+
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 if (mediaItem == null) return
                 val streamUrl = mediaItem.localConfiguration?.uri?.toString().orEmpty()
