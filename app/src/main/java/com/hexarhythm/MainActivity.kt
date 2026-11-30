@@ -594,35 +594,50 @@ fun HexarhythmApp() {
         TrackStore.saveFavorites(context, favorites)
     }
 
-    fun addToQueue(track: Track) {
-        if (track.streamUrl.isBlank()) {
-            android.widget.Toast.makeText(context, "This catalogue entry plays through its official service", android.widget.Toast.LENGTH_SHORT).show()
-            return
-        }
+    val queueResolutionMutex = remember { kotlinx.coroutines.sync.Mutex() }
+
+    fun enqueueResolvedTrack(track: Track, playImmediatelyNext: Boolean) {
         val controller = player ?: return
         if (controller.mediaItemCount == 0) {
             playTrack(track)
             return
         }
-        controller.addMediaItem(mediaItem(track))
-        queueVersion++
-        android.widget.Toast.makeText(context, "Added to queue", android.widget.Toast.LENGTH_SHORT).show()
+        playbackScope.launch {
+            queueResolutionMutex.withLock {
+                val source = withContext(Dispatchers.IO) { resolvePlaybackSource(track) }
+                if (source == null) {
+                    android.widget.Toast.makeText(context, "No playable source found for this track.", android.widget.Toast.LENGTH_LONG).show()
+                    return@withLock
+                }
+                if (player !== controller) return@withLock
+                val resolvedItem = runCatching { mediaItem(track, source) }.getOrElse {
+                    android.widget.Toast.makeText(context, it.message ?: "Could not prepare this track.", android.widget.Toast.LENGTH_LONG).show()
+                    return@withLock
+                }
+                playbackTracks[track.id] = track
+                if (controller.mediaItemCount == 0) {
+                    playTrack(track)
+                    return@withLock
+                }
+                if (playImmediatelyNext) {
+                    val insertionIndex = (controller.currentMediaItemIndex + 1).coerceIn(0, controller.mediaItemCount)
+                    controller.addMediaItem(insertionIndex, resolvedItem)
+                } else {
+                    controller.addMediaItem(resolvedItem)
+                }
+                queueVersion++
+                android.widget.Toast.makeText(
+                    context,
+                    if (playImmediatelyNext) "Playing next" else "Added to queue",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
     }
 
-    fun playNext(track: Track) {
-        if (track.streamUrl.isBlank()) {
-            android.widget.Toast.makeText(context, "This catalogue entry plays through its official service", android.widget.Toast.LENGTH_SHORT).show()
-            return
-        }
-        val controller = player ?: return
-        if (controller.mediaItemCount == 0) {
-            playTrack(track)
-            return
-        }
-        controller.addMediaItem(controller.currentMediaItemIndex + 1, mediaItem(track))
-        queueVersion++
-        android.widget.Toast.makeText(context, "Playing next", android.widget.Toast.LENGTH_SHORT).show()
-    }
+    fun addToQueue(track: Track) = enqueueResolvedTrack(track, false)
+
+    fun playNext(track: Track) = enqueueResolvedTrack(track, true)
 
     fun savePlaylists(updated: List<Playlist>) {
         playlists = updated
