@@ -183,8 +183,8 @@ object ProviderRuntime {
             val item = array.optJSONObject(index) ?: continue
             val id = text(item, fields.id)
             val title = text(item, fields.title)
-            val artist = text(item, fields.artist)
-            if (id.isEmpty() || id.length > 128 || title.isEmpty() || artist.isEmpty()) continue
+            val artist = text(item, fields.artist).ifBlank { pkg.name }
+            if (id.isEmpty() || id.length > 128 || title.isEmpty()) continue
             if (!ids.add(id)) continue
             val stream = text(item, fields.stream).takeIf { allowStream && isPublicHttpsUrl(it) } ?: ""
             val artwork = text(item, fields.artwork).takeIf { isPublicHttpsUrl(it) }
