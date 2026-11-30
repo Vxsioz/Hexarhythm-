@@ -12,7 +12,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.util.UUID
 
-data class CommunityProfile(val publicId: String, val username: String)
+data class CommunityProfile(val publicId: String, val username: String, val email: String = "", val avatarUrl: String? = null, val description: String = "", val pronouns: String = "")
 data class CommunityPublicProfile(val authUserId: String, val publicId: String, val username: String)
 
 data class CommunityTrack(
@@ -122,9 +122,53 @@ object CommunityUploadRepository {
     suspend fun loadProfile(context: Context): CommunityProfile = withContext(Dispatchers.IO) {
         val userId = currentUserId(context) ?: error("Sign in first.")
         val encoded = URLEncoder.encode(userId, "UTF-8")
-        val rows = JSONArray(request(context, "/rest/v1/hexarhythm_profiles?select=public_user_id,username&auth_user_id=eq.$encoded", authenticated = true))
+        val rows = JSONArray(request(context, "/rest/v1/hexarhythm_profiles?select=public_user_id,username,avatar_url,description,pronouns&auth_user_id=eq.$encoded", authenticated = true))
         val row = rows.optJSONObject(0) ?: error("Your account profile is not ready yet. Verify your email and sign in again.")
-        CommunityProfile(row.optString("public_user_id").trim(), row.optString("username"))
+        val authUser = JSONObject(request(context, "/auth/v1/user", authenticated = true))
+        CommunityProfile(row.optString("public_user_id").trim(), row.optString("username"), authUser.optString("email"), row.optString("avatar_url").takeIf { it.isNotBlank() }, row.optString("description"), row.optString("pronouns"))
+    }
+
+    suspend fun saveProfileDetails(context: Context, username: String, description: String, pronouns: String) = withContext(Dispatchers.IO) {
+        val userId = currentUserId(context) ?: error("Sign in first.")
+        require(username.trim().length in 3..24 && username.trim().matches(Regex("[A-Za-z0-9_.-]+"))) { "Username must be 3–24 characters and use letters, numbers, dots, underscores, or hyphens." }
+        require(description.length <= 300 && pronouns.length <= 40) { "Your description or pronouns are too long." }
+        val owner = URLEncoder.encode(userId, "UTF-8")
+        val payload = JSONObject().put("username", username.trim()).put("description", description.trim()).put("pronouns", pronouns.trim()).toString().toByteArray()
+        request(context, "/rest/v1/hexarhythm_profiles?auth_user_id=eq.$owner", "PATCH", payload, authenticated = true, extraHeaders = mapOf("Prefer" to "return=minimal"))
+    }
+
+    suspend fun changeAccountEmail(context: Context, email: String) = withContext(Dispatchers.IO) {
+        require(email.trim().matches(Regex("^[A-Za-z0-9._%+-]+@gmail\\.com$"))) { "Enter a valid Gmail address." }
+        request(context, "/auth/v1/user", "PUT", JSONObject().put("email", email.trim()).toString().toByteArray(), authenticated = true)
+    }
+
+    suspend fun changeAccountPassword(context: Context, password: String) = withContext(Dispatchers.IO) {
+        require(password.length >= 8) { "Use a password with at least 8 characters." }
+        request(context, "/auth/v1/user", "PUT", JSONObject().put("password", password).toString().toByteArray(), authenticated = true)
+    }
+
+    suspend fun uploadProfileAvatar(context: Context, uri: Uri, mimeType: String) = withContext(Dispatchers.IO) {
+        val userId = currentUserId(context) ?: error("Sign in first.")
+        val extension = when (mimeType.lowercase()) { "image/png" -> "png"; "image/webp" -> "webp"; else -> "jpg" }
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Could not read the image.")
+        require(bytes.size in 1..(5 * 1024 * 1024)) { "Profile pictures must be 5 MB or smaller." }
+        val path = "$userId/avatar.$extension"
+        val encodedPath = path.split("/").joinToString("/") { URLEncoder.encode(it, "UTF-8") }
+        val connection = (URL("$baseUrl/storage/v1/object/profile-avatars/$encodedPath").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"; connectTimeout = 15000; readTimeout = 30000; doOutput = true
+            setRequestProperty("apikey", apiKey)
+            setRequestProperty("Authorization", "Bearer ${token(context).orEmpty()}")
+            setRequestProperty("Content-Type", mimeType.ifBlank { "image/jpeg" })
+            setRequestProperty("x-upsert", "true")
+        }
+        try {
+            connection.outputStream.use { it.write(bytes) }
+            val status = connection.responseCode
+            if (status !in 200..299) throw IllegalStateException("Profile picture upload failed ($status).")
+        } finally { connection.disconnect() }
+        val publicUrl = "$baseUrl/storage/v1/object/public/profile-avatars/$encodedPath"
+        val owner = URLEncoder.encode(userId, "UTF-8")
+        request(context, "/rest/v1/hexarhythm_profiles?auth_user_id=eq.$owner", "PATCH", JSONObject().put("avatar_url", publicUrl).toString().toByteArray(), authenticated = true, extraHeaders = mapOf("Prefer" to "return=minimal"))
     }
 
     fun signOut(context: Context) {
