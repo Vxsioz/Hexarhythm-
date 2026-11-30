@@ -48,6 +48,8 @@ object InternetArchiveRepository {
             null -> ""
             else -> creator.toString()
         }.ifBlank { "Internet Archive contributor" }
+        val duration = audio.optString("length").toDoubleOrNull()?.toInt()?.coerceAtLeast(0) ?: return null
+        if (duration < 60) return null
         return Track(
             id = "ia:$identifier:$filename",
             title = metadata.optString("title").ifBlank { filename.substringAfterLast('/').substringBeforeLast('.') },
