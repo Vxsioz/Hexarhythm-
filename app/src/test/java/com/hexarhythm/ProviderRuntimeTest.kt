@@ -193,6 +193,33 @@ class ProviderRuntimeTest {
     }
 
     @Test
+    fun staticRadioStreamsAppearInSearchAndTrendingWithoutApiCalls() = runBlocking {
+        val radio = pkg("radio", capabilities = setOf(ExtensionCapability.AUDIO_STREAM, ExtensionCapability.CATALOG_SEARCH, ExtensionCapability.TRENDING)).copy(
+            searchPath = null,
+            searchQueryParameter = null,
+            trendingPath = null,
+            staticTracks = listOf(ProviderStaticTrack("main", "Radio Paradise Main Mix", "Radio Paradise", "Eclectic", "https://stream.radioparadise.com/aac-128"))
+        )
+        ProviderRuntime.fetcher = FakeFetcher(emptyMap())
+        ProviderRuntime.refresh(listOf(installed(radio)))
+        val search = ProviderRuntime.search("paradise")
+        assertEquals(1, search.tracks.size)
+        assertEquals("ext:radio:main", search.tracks.single().id)
+        assertEquals("https://stream.radioparadise.com/aac-128", ProviderRuntime.resolveAudioUrl(search.tracks.single()))
+        assertEquals(1, ProviderRuntime.trending().tracks.size)
+    }
+
+    @Test
+    fun staticRadioStreamsAreNotReturnedForUnrelatedSearches() = runBlocking {
+        val radio = pkg("radio", capabilities = setOf(ExtensionCapability.AUDIO_STREAM, ExtensionCapability.CATALOG_SEARCH)).copy(
+            searchPath = null, searchQueryParameter = null,
+            staticTracks = listOf(ProviderStaticTrack("main", "Radio Paradise Main Mix", "Radio Paradise", "Eclectic", "https://stream.radioparadise.com/aac-128"))
+        )
+        ProviderRuntime.refresh(listOf(installed(radio)))
+        assertTrue(ProviderRuntime.search("heavy metal").tracks.isEmpty())
+    }
+
+    @Test
     fun publicHttpsUrlRulesRejectLocalTargets() {
         assertTrue(isPublicHttpsUrl("https://cdn.example.org/a.mp3"))
         assertTrue(!isPublicHttpsUrl("http://cdn.example.org/a.mp3"))
