@@ -77,10 +77,6 @@ fun CommunityUploadScreen(
     var starred by remember { mutableStateOf<Set<String>>(emptySet()) }
     var reportingTrack by remember { mutableStateOf<CommunityTrack?>(null) }
     var reportReason by remember { mutableStateOf("Copyright or unauthorized content") }
-    var profileSearch by remember { mutableStateOf("") }
-    var profileResults by remember { mutableStateOf<List<CommunityPublicProfile>>(emptyList()) }
-    var viewedProfile by remember { mutableStateOf<CommunityPublicProfile?>(null) }
-    var viewedTracks by remember { mutableStateOf<List<CommunityTrack>>(emptyList()) }
     var ownProfileTracks by remember { mutableStateOf<List<CommunityTrack>>(emptyList()) }
     val currentUserId = CommunityUploadRepository.currentUserId(context)
     val signedIn = currentUserId != null && profile != null
@@ -313,41 +309,6 @@ fun CommunityUploadScreen(
                                         .onFailure { error = it.message ?: "Could not update profile visibility." }
                                 }
                             }) { Text(if (uploaded.profileVisible) "HIDE" else "SHOW", color = UploadViolet, fontSize = 10.sp) }
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Text("Find people", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    OutlinedTextField(profileSearch, { profileSearch = it.take(40) }, modifier = Modifier.fillMaxWidth(), label = { Text("Search usernames or public IDs") }, singleLine = true)
-                    Row {
-                        TextButton(enabled = profileSearch.trim().length >= 2 && !busy, onClick = {
-                            scope.launch {
-                                runCatching { CommunityUploadRepository.searchPublicProfiles(context, profileSearch) }
-                                    .onSuccess { profileResults = it }
-                                    .onFailure { error = it.message ?: "Could not search profiles." }
-                            }
-                        }) { Text("SEARCH", color = UploadViolet) }
-                        TextButton(onClick = { viewedProfile = null; viewedTracks = emptyList(); profileResults = emptyList() }) { Text("CLEAR", color = UploadMuted) }
-                    }
-                    profileResults.forEach { result ->
-                        Row(Modifier.fillMaxWidth().clickable {
-                            scope.launch {
-                                runCatching { CommunityUploadRepository.loadProfileUploads(context, result.authUserId) }
-                                    .onSuccess { viewedProfile = result; viewedTracks = it }
-                                    .onFailure { error = it.message ?: "Could not open profile." }
-                            }
-                        }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("@${result.username}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                Text("ID ${result.publicId}", color = UploadMuted, fontSize = 10.sp)
-                            }
-                            Text("VIEW", color = UploadViolet, fontSize = 11.sp)
-                        }
-                    }
-                    viewedProfile?.let { viewed ->
-                        Text("Public uploads by @${viewed.username}", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-                        if (viewedTracks.isEmpty()) Text("No public uploads.", color = UploadMuted, fontSize = 12.sp)
-                        viewedTracks.forEach { uploaded ->
-                            Text("${uploaded.title} · ${uploaded.artist}", color = UploadMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
                         }
                     }
                 }
