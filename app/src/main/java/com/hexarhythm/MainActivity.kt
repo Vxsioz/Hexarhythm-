@@ -403,22 +403,31 @@ fun HexarhythmApp() {
                     ?: item.mediaMetadata.subtitle?.toString()?.trim().orEmpty()
                 val itemIndex = controller.currentMediaItemIndex
                 if (failedSource.isBlank()) return
-                val excludedSources = fallbackTracker.recordFailure(mediaId, itemIndex, failedSource)
+                val failureRecord = fallbackTracker.recordFailure(mediaId, itemIndex, failedSource)
+                if (!failureRecord.isNewFailure) return
+                val excludedSources = failureRecord.excludedProviders
                 if (fallbackTracker.hasReachedLimit(mediaId, itemIndex)) {
                     Toast.makeText(context, "No other playable provider is available for this track.", Toast.LENGTH_LONG).show()
                     return
                 }
                 if (!fallbackTracker.beginResolution(mediaId, itemIndex)) return
                 val position = controller.currentPosition.coerceAtLeast(0L)
+                val shouldResumePlayback = controller.playWhenReady
                 playbackScope.launch {
                     try {
                         val alternative = withContext(Dispatchers.IO) {
                             CatalogRepository.findPlayableMatch(track, excludedSources)
                         }
                         val activeController = player
+                        val activeItem = activeController?.currentMediaItem
+                        val activeProvider = activeItem?.mediaMetadata?.extras
+                            ?.getString(TrackProviderIdentity.EXTRA_PROVIDER_KEY)
+                            ?.trim()
+                            ?.lowercase(java.util.Locale.ROOT)
                         if (alternative == null || activeController == null ||
-                            activeController.currentMediaItem?.mediaId != mediaId ||
+                            activeItem?.mediaId != mediaId ||
                             activeController.currentMediaItemIndex != itemIndex ||
+                            activeProvider != failedSource.lowercase(java.util.Locale.ROOT) ||
                             itemIndex < 0 || itemIndex >= activeController.mediaItemCount
                         ) {
                             if (alternative == null) Toast.makeText(context, "Playback failed. No alternate source was found.", Toast.LENGTH_LONG).show()
@@ -427,7 +436,7 @@ fun HexarhythmApp() {
                         activeController.replaceMediaItem(itemIndex, mediaItem(track, alternative))
                         activeController.seekTo(itemIndex, position)
                         activeController.prepare()
-                        activeController.play()
+                        if (shouldResumePlayback) activeController.play()
                         Toast.makeText(context, "Switched to ${alternative.source}.", Toast.LENGTH_SHORT).show()
                     } catch (failure: Exception) {
                         Toast.makeText(context, failure.message ?: "Could not switch audio providers.", Toast.LENGTH_LONG).show()

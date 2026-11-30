@@ -4,6 +4,11 @@ package com.hexarhythm
  * Tracks provider failures per queue occurrence so a failed source is not retried
  * indefinitely, while a later replay of the same track gets a fresh attempt budget.
  */
+data class PlaybackFailureRecord(
+    val isNewFailure: Boolean,
+    val excludedProviders: Set<String>
+)
+
 class PlaybackFallbackTracker(
     private val maxAttempts: Int = DEFAULT_MAX_ATTEMPTS
 ) {
@@ -26,11 +31,15 @@ class PlaybackFallbackTracker(
     }
 
     @Synchronized
-    fun recordFailure(mediaId: String, itemIndex: Int, provider: String): Set<String> {
+    fun recordFailure(mediaId: String, itemIndex: Int, provider: String): PlaybackFailureRecord {
         val normalized = provider.trim().lowercase(java.util.Locale.ROOT)
-        if (normalized.isBlank()) return emptySet()
+        if (normalized.isBlank()) {
+            return PlaybackFailureRecord(isNewFailure = false, excludedProviders = excludedProviders(mediaId, itemIndex))
+        }
         val key = occurrenceKey(mediaId, itemIndex)
-        return attempts.getOrPut(key) { linkedSetOf() }.apply { add(normalized) }.toSet()
+        val failedProviders = attempts.getOrPut(key) { linkedSetOf() }
+        val isNewFailure = failedProviders.add(normalized)
+        return PlaybackFailureRecord(isNewFailure, failedProviders.toSet())
     }
 
     @Synchronized

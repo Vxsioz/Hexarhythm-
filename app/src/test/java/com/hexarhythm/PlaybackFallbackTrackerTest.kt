@@ -59,4 +59,24 @@ class PlaybackFallbackTrackerTest {
 
         assertFalse(tracker.hasReachedLimit("song-1", 0))
     }
+    @Test fun duplicateProviderFailureIsNotCountedTwice() {
+        val tracker = PlaybackFallbackTracker(maxAttempts = 2)
+        val first = tracker.recordFailure("song-1", 0, "Audius")
+        val repeated = tracker.recordFailure("song-1", 0, " audius ")
+
+        assertTrue(first.isNewFailure)
+        assertFalse(repeated.isNewFailure)
+        assertEquals(setOf("audius"), repeated.excludedProviders)
+        assertFalse(tracker.hasReachedLimit("song-1", 0))
+    }
+
+    @Test fun blankProviderFailureDoesNotConsumeAttemptBudget() {
+        val tracker = PlaybackFallbackTracker(maxAttempts = 1)
+        val result = tracker.recordFailure("song-1", 0, "  ")
+
+        assertFalse(result.isNewFailure)
+        assertTrue(result.excludedProviders.isEmpty())
+        assertFalse(tracker.hasReachedLimit("song-1", 0))
+    }
+
 }
