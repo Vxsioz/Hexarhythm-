@@ -96,6 +96,13 @@ class ThirdPartyExtensionValidationTest {
     }
 
     @Test
+    fun curatedDirectoryPackagesPassManifestValidation() {
+        assertTrue(ExtensionDirectory.featured.isNotEmpty())
+        assertTrue(ExtensionDirectory.featured.all { it.manifest.validate() == null })
+        assertTrue(ExtensionDirectory.featured.any { it.manifest.adFree && !it.manifest.accountRequired })
+    }
+
+    @Test
     fun requiresVersionAndNetworkPermission() {
         assertNotNull(validPackage().copy(version = "latest").validate())
         assertNotNull(validPackage().copy(permissions = emptySet()).validate())
