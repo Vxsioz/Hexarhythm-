@@ -66,7 +66,7 @@ object ProviderRuntime {
         return gather(ExtensionCapability.CATALOG_SEARCH, staticQuery = text) { p ->
             val path = p.searchPath
             val param = p.searchQueryParameter
-            if (path == null || param == null) null else endpoint(p, path, listOf(param to text))
+            if (path == null || param == null) null else endpoint(p, path, listOf(param to text, "limit" to p.searchLimit.toString()))
         }
     }
 
