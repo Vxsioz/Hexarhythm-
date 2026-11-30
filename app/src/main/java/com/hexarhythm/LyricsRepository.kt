@@ -187,7 +187,7 @@ object LyricsRepository {
             val matches = pattern.findAll(line).toList()
             if (matches.isEmpty()) emptyList()
             else {
-                val text = line.replace(pattern, "").trim()
+                val text = line.replace(pattern, "").replace(Regex("<\\d{1,4}:\\d{2}(?:\\.\\d{1,3})?>"), "").trim()
                 if (text.isBlank()) emptyList()
                 else matches.mapNotNull { match ->
                     val minutes = match.groupValues[1].toLong()
