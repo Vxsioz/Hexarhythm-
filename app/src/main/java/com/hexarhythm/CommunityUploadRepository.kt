@@ -13,7 +13,7 @@ import java.net.URLEncoder
 import java.util.UUID
 
 data class CommunityProfile(val publicId: String, val username: String, val email: String = "", val avatarUrl: String? = null, val description: String = "", val pronouns: String = "")
-data class CommunityPublicProfile(val authUserId: String, val publicId: String, val username: String)
+data class CommunityPublicProfile(val authUserId: String, val publicId: String, val username: String, val avatarUrl: String? = null, val description: String = "", val pronouns: String = "")
 
 data class CommunityTrack(
     val id: String,
@@ -179,11 +179,11 @@ object CommunityUploadRepository {
         val safeQuery = query.trim().filter { it.isLetterOrDigit() || it in "_.-" }.take(24)
         require(safeQuery.length >= 2) { "Enter at least two letters or digits." }
         val q = URLEncoder.encode(safeQuery, "UTF-8")
-        val rows = JSONArray(request(context, "/rest/v1/hexarhythm_public_profiles?select=auth_user_id,public_user_id,username&or=(username.ilike.*$q*,public_user_id.eq.$q)&order=username.asc&limit=20", authenticated = true))
+        val rows = JSONArray(request(context, "/rest/v1/hexarhythm_public_profiles?select=auth_user_id,public_user_id,username,avatar_url,description,pronouns&or=(username.ilike.*$q*,public_user_id.eq.$q)&order=username.asc&limit=20", authenticated = true))
         buildList {
             for (i in 0 until rows.length()) {
                 val row = rows.optJSONObject(i) ?: continue
-                add(CommunityPublicProfile(row.optString("auth_user_id"), row.optString("public_user_id").trim(), row.optString("username")))
+                add(CommunityPublicProfile(row.optString("auth_user_id"), row.optString("public_user_id").trim(), row.optString("username"), row.optString("avatar_url").takeIf { it.isNotBlank() }, row.optString("description"), row.optString("pronouns")))
             }
         }
     }
