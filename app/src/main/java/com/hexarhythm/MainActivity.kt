@@ -769,7 +769,7 @@ fun HexarhythmApp() {
                                         Modifier.fillMaxWidth().height(rowHeight)
                                             .animateItem(
                                                 placementSpec = if (dragFrom >= 0 || dropSettling) null
-                                                else spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
+                                                else spring<IntOffset>(stiffness = Spring.StiffnessMediumLow)
                                             )
                                             .zIndex(if (isDragged) 1f else 0f)
                                             .graphicsLayer {
