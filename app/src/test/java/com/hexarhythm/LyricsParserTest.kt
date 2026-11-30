@@ -165,7 +165,7 @@ class LyricsParserTest {
     @Test
     fun appliesGlobalOffsetToEnhancedWordTimestamps() {
         val lines = LyricsRepository.parseLrc(
-            "[offset:100]\\n[00:01.00]<00:01.20>Word"
+            "[offset:100]\n[00:01.00]<00:01.20>Word"
         )
 
         assertEquals(listOf(LyricWord(1300L, "Word")), lines.single().wordTimestamps)
