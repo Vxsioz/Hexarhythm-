@@ -17,6 +17,19 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.drawable.toBitmap
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -248,8 +261,7 @@ fun HexarhythmApp() {
     var isPlaying by remember { mutableStateOf(false) }
     var isPlayerExpanded by remember { mutableStateOf(false) }
     var showCrossfadeControls by remember { mutableStateOf(false) }
-    var playbackPosition by remember { mutableStateOf(0L) }
-    var playbackDuration by remember { mutableStateOf(0L) }
+    val clock = remember { PlaybackClock() }
     var showLyrics by remember { mutableStateOf(false) }
     var lyrics by remember { mutableStateOf<TrackLyrics?>(null) }
     var lyricsLoading by remember { mutableStateOf(false) }
@@ -279,11 +291,19 @@ fun HexarhythmApp() {
         while (player != null) {
             val activePlayer = player
             isPlaying = activePlayer?.isPlaying == true
-            playbackPosition = activePlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L
-            playbackDuration = activePlayer?.duration?.takeIf { it > 0L } ?: 0L
+            clock.position = activePlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L
+            clock.duration = activePlayer?.duration?.takeIf { it > 0L } ?: 0L
             shuffleEnabled = activePlayer?.shuffleModeEnabled == true
             repeatMode = activePlayer?.repeatMode ?: Player.REPEAT_MODE_OFF
-            kotlinx.coroutines.delay(if (activePlayer?.isPlaying == true) 500L else 1500L)
+            // Fast only where something on screen needs it (word-level lyrics), slow otherwise to save battery.
+            kotlinx.coroutines.delay(
+                when {
+                    activePlayer?.isPlaying != true -> 1500L
+                    isPlayerExpanded && showLyrics -> 120L
+                    isPlayerExpanded -> 250L
+                    else -> 1000L
+                }
+            )
         }
     }
 
@@ -355,7 +375,25 @@ fun HexarhythmApp() {
         }).distinctBy { it.id }
     }
 
-    val activeLyricIndex = lyrics?.let { LyricsRepository.findActiveLyricIndex(it.lines, playbackPosition) } ?: -1
+    // derivedStateOf: the root only recomposes when the active line actually changes, not on every tick.
+    val activeLyricIndex by remember(lyrics) {
+        derivedStateOf { lyrics?.let { LyricsRepository.findActiveLyricIndex(it.lines, clock.position) } ?: -1 }
+    }
+
+    // Artwork-derived tint for the immersive player backdrop.
+    var artworkTint by remember { mutableStateOf(VioletDeep) }
+    LaunchedEffect(selectedTrack?.id, selectedTrack?.artworkUrl) {
+        val url = selectedTrack?.artworkUrl
+        artworkTint = if (url == null) VioletDeep else withContext(Dispatchers.Default) {
+            runCatching {
+                val result = context.imageLoader.execute(
+                    ImageRequest.Builder(context).data(url).size(32).allowHardware(false).build()
+                ) as? SuccessResult
+                result?.drawable?.toBitmap(32, 32)?.let(::dominantTint)
+            }.getOrNull()
+        } ?: VioletDeep
+    }
+    val tintState = animateColorAsState(artworkTint, tween(600), label = "playerTint")
 
     LaunchedEffect(showLyrics, activeLyricIndex) {
         if (showLyrics && activeLyricIndex >= 0 && lyrics?.isSynced == true && lyrics?.lines?.isNotEmpty() == true) {
@@ -533,26 +571,28 @@ fun HexarhythmApp() {
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
-        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(
+            modifier = Modifier.fillMaxSize()
+                .drawBehind {
+                    if (isPlayerExpanded && selectedTrack != null) {
+                        drawRect(Brush.verticalGradient(listOf(tintState.value.copy(alpha = 0.75f), Ink), endY = size.height * 0.85f))
+                    }
+                }
+                .statusBarsPadding()
+        ) {
             if (!isPlayerExpanded) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
                         .clip(RoundedCornerShape(22.dp))
-                        .background(Brush.horizontalGradient(listOf(Color(0xFF402078), Color(0xFF211333), Color(0xFF101014))))
+                        .background(Brush.horizontalGradient(listOf(Color(0xFF0E2B66), Color(0xFF3A1F7A), Color(0xFF14081F), Ink)))
                         .padding(horizontal = 14.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        Modifier.size(52.dp).clip(RoundedCornerShape(15.dp))
-                            .background(Brush.linearGradient(listOf(Color(0xFFB58BFF), VioletDeep, Color(0xFF171020)))),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(R.drawable.ic_launcher_foreground),
-                            contentDescription = "Hexarhythm app logo",
-                            modifier = Modifier.size(46.dp)
-                        )
-                    }
+                    Image(
+                        painter = painterResource(R.drawable.hexarhythm_logo),
+                        contentDescription = "Hexarhythm app logo",
+                        modifier = Modifier.size(58.dp)
+                    )
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("HEXARHYTHM", fontSize = 16.sp, fontWeight = FontWeight.Black, letterSpacing = 1.25.sp, maxLines = 1, softWrap = false)
@@ -1167,7 +1207,7 @@ fun HexarhythmApp() {
                                             val line = lyrics!!.lines[index]
                                             val active = lyrics!!.isSynced && index == activeLyricIndex
                                             val activeWordIndex = if (active) {
-                                                LyricsRepository.findActiveWordIndex(line.wordTimestamps, playbackPosition)
+                                                LyricsRepository.findActiveWordIndex(line.wordTimestamps, clock.position)
                                             } else -1
                                             val lyricText = if (line.wordTimestamps.isNotEmpty()) {
                                                 buildAnnotatedString {
@@ -1191,7 +1231,7 @@ fun HexarhythmApp() {
                                                 modifier = Modifier.fillMaxWidth().clickable {
                                                     if (lyrics!!.isSynced) {
                                                         player?.seekTo(line.timestampMs)
-                                                        playbackPosition = line.timestampMs
+                                                        clock.position = line.timestampMs
                                                     }
                                                 }.padding(vertical = 10.dp)
                                             )
@@ -1215,13 +1255,16 @@ fun HexarhythmApp() {
                             verticalArrangement = Arrangement.Center
                         ) {
                             if (track.artworkUrl != null) {
-                                AsyncImage(
-                                    model = track.artworkUrl,
-                                    contentDescription = "Album artwork",
-                                    modifier = Modifier.size(artworkWidth)
-                                        .graphicsLayer { scaleX = artworkScale; scaleY = artworkScale }
-                                        .background(Panel, RoundedCornerShape(24.dp))
-                                )
+                                Crossfade(targetState = track.artworkUrl, animationSpec = tween(MotionTokens.EMPHASIZED), label = "artworkCrossfade") { url ->
+                                    AsyncImage(
+                                        model = url,
+                                        contentDescription = "Album artwork",
+                                        modifier = Modifier.size(artworkWidth)
+                                            .graphicsLayer { scaleX = artworkScale; scaleY = artworkScale }
+                                            .clip(RoundedCornerShape(24.dp))
+                                            .background(Panel)
+                                    )
+                                }
                             } else {
                                 Box(
                                     Modifier.size(artworkWidth)
@@ -1245,16 +1288,7 @@ fun HexarhythmApp() {
                                 }
                             }
                             Spacer(Modifier.height(12.dp))
-                            Slider(
-                                value = if (playbackDuration > 0L) playbackPosition.coerceAtMost(playbackDuration).toFloat() else 0f,
-                                onValueChange = { playbackPosition = it.toLong() },
-                                onValueChangeFinished = { player?.seekTo(playbackPosition) },
-                                valueRange = 0f..(playbackDuration.coerceAtLeast(1L).toFloat())
-                            )
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(formatPlaybackTime(playbackPosition), color = Muted, fontSize = 11.sp)
-                                Text(formatPlaybackTime(playbackDuration), color = Muted, fontSize = 11.sp)
-                            }
+                            SeekBar(clock) { ms -> player?.seekTo(ms); clock.position = ms }
                             Spacer(Modifier.height(8.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1471,13 +1505,7 @@ fun HexarhythmApp() {
             ) {
                 selectedTrack?.let { track ->
                     Column(Modifier.fillMaxWidth().animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy)).padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(Panel)) {
-                        Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0xFF2A2A32))) {
-                            Box(
-                                Modifier.fillMaxWidth(
-                                    if (playbackDuration > 0L) (playbackPosition.toFloat() / playbackDuration).coerceIn(0f, 1f) else 0f
-                                ).height(2.dp).background(Violet)
-                            )
-                        }
+                        MiniProgress(clock)
                         Row(
                             modifier = Modifier.fillMaxWidth().clickable { isPlayerExpanded = true }.padding(horizontal = 10.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -1689,4 +1717,57 @@ private fun FavoriteGlowButton(active: Boolean, onClick: () -> Unit) {
             modifier = Modifier.size(30.dp).graphicsLayer { scaleX = scale; scaleY = scale }
         )
     }
+}
+
+
+/** Playback position/duration live here so ticking only recomposes the small widgets that read them. */
+private class PlaybackClock {
+    var position by mutableLongStateOf(0L)
+    var duration by mutableLongStateOf(0L)
+}
+
+@Composable
+private fun MiniProgress(clock: PlaybackClock) {
+    Box(
+        Modifier.fillMaxWidth().height(2.dp).background(Color(0xFF2A2A32)).drawBehind {
+            val fraction = if (clock.duration > 0L) (clock.position.toFloat() / clock.duration).coerceIn(0f, 1f) else 0f
+            drawRect(Violet, size = Size(size.width * fraction, size.height))
+        }
+    )
+}
+
+@Composable
+private fun SeekBar(clock: PlaybackClock, onSeek: (Long) -> Unit) {
+    var dragging by remember { mutableStateOf(false) }
+    var dragValue by remember { mutableStateOf(0f) }
+    val duration = clock.duration
+    val shown = if (dragging) dragValue.toLong() else clock.position
+    Slider(
+        value = if (duration > 0L) (if (dragging) dragValue else clock.position.coerceAtMost(duration).toFloat()) else 0f,
+        onValueChange = { dragging = true; dragValue = it },
+        onValueChangeFinished = { dragging = false; onSeek(dragValue.toLong()) },
+        valueRange = 0f..(duration.coerceAtLeast(1L).toFloat())
+    )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(formatPlaybackTime(shown), color = Muted, fontSize = 11.sp)
+        Text(formatPlaybackTime(duration), color = Muted, fontSize = 11.sp)
+    }
+}
+
+/** Picks a rich, readable accent from a tiny artwork bitmap: favors saturated pixels, caps brightness. */
+private fun dominantTint(bitmap: android.graphics.Bitmap): Color {
+    var r = 0f; var g = 0f; var b = 0f; var weight = 0f
+    val hsv = FloatArray(3)
+    for (y in 0 until bitmap.height) for (x in 0 until bitmap.width) {
+        val px = bitmap.getPixel(x, y)
+        android.graphics.Color.colorToHSV(px, hsv)
+        val w = 0.05f + hsv[1] * hsv[2]
+        r += android.graphics.Color.red(px) * w; g += android.graphics.Color.green(px) * w; b += android.graphics.Color.blue(px) * w
+        weight += w
+    }
+    if (weight <= 0f) return VioletDeep
+    android.graphics.Color.RGBToHSV((r / weight).toInt(), (g / weight).toInt(), (b / weight).toInt(), hsv)
+    hsv[1] = hsv[1].coerceIn(0.35f, 0.9f)
+    hsv[2] = hsv[2].coerceIn(0.28f, 0.55f)
+    return Color(android.graphics.Color.HSVToColor(hsv))
 }
