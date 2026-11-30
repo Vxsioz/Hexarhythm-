@@ -218,3 +218,50 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
         dismissButton = { TextButton(onClick = { passwordDialog = false }) { Text("CANCEL") } }
     )
 }
+
+
+@Composable
+fun PublicProfilePreviewDialog(
+    profile: CommunityPublicProfile,
+    tracks: List<CommunityTrack>,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("CLOSE", color = Color(0xFFB99AFF)) } },
+        title = { Text("Public profile", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier.size(88.dp).clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(Color(0xFF9D6BFF), Color(0xFF382064)))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (!profile.avatarUrl.isNullOrBlank()) {
+                        AsyncImage(model = profile.avatarUrl, contentDescription = "Profile picture", modifier = Modifier.fillMaxSize().clip(CircleShape))
+                    } else {
+                        Text(profile.username.firstOrNull()?.uppercaseChar()?.toString() ?: "?", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Text(profile.username, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+                Text("ID ${profile.publicId}", color = Color(0xFF9C9CAB), fontSize = 11.sp)
+                if (profile.pronouns.isNotBlank()) Text(profile.pronouns, color = Color(0xFFB99AFF), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                if (profile.description.isNotBlank()) Text(profile.description, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
+                Text("UPLOADED MUSIC", color = Color(0xFFB99AFF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = Modifier.align(Alignment.Start).padding(top = 18.dp, bottom = 6.dp))
+                if (tracks.isEmpty()) {
+                    Text("No public uploads yet.", color = Color(0xFF9C9CAB), fontSize = 12.sp, modifier = Modifier.align(Alignment.Start))
+                } else {
+                    tracks.take(12).forEach { track ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                            Text(track.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(track.artist, color = Color(0xFF9C9CAB), fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        },
+        containerColor = Color(0xFF17151D),
+        titleContentColor = Color.White,
+        textContentColor = Color.White
+    )
+}
