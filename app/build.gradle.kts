@@ -5,7 +5,8 @@ plugins {
 }
 
 val supabaseUrl = providers.environmentVariable("SUPABASE_URL").orElse(providers.gradleProperty("SUPABASE_URL")).orElse("").get()
-val supabaseAnonKey = providers.environmentVariable("SUPABASE_ANON_KEY").orElse(providers.gradleProperty("SUPABASE_ANON_KEY")).orElse("").get()\nval jamendoClientId = providers.environmentVariable("JAMENDO_CLIENT_ID").orElse(providers.gradleProperty("JAMENDO_CLIENT_ID")).orElse("").get()
+val supabaseAnonKey = providers.environmentVariable("SUPABASE_ANON_KEY").orElse(providers.gradleProperty("SUPABASE_ANON_KEY")).orElse("").get()
+val jamendoClientId = providers.environmentVariable("JAMENDO_CLIENT_ID").orElse(providers.gradleProperty("JAMENDO_CLIENT_ID")).orElse("").get()
 
 android {
     namespace = "com.hexarhythm"
@@ -14,6 +15,7 @@ android {
     defaultConfig {
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
+        buildConfigField("String", "JAMENDO_CLIENT_ID", "\"$jamendoClientId\"")
         applicationId = "com.hexarhythm"
         minSdk = 26
         targetSdk = 36
