@@ -203,6 +203,8 @@ fun HexarhythmApp() {
     var searchResults by remember { mutableStateOf<List<Track>>(emptyList()) }
     var mainstreamResults by remember { mutableStateOf<List<Track>>(emptyList()) }
     var selectedTrack by remember { mutableStateOf<Track?>(null) }
+    var resolvingTrackId by remember { mutableStateOf<String?>(null) }
+    val playbackScope = rememberCoroutineScope()
     var isSearching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -463,38 +465,69 @@ fun HexarhythmApp() {
         }
     }
 
-    fun mediaItem(track: Track): MediaItem {
+    fun mediaItem(track: Track, playableSource: Track = track): MediaItem {
         val metadata = androidx.media3.common.MediaMetadata.Builder()
             .setTitle(track.title)
             .setArtist(track.artist)
-            .setSubtitle(if (track.isPreview) "30-second Apple Music preview" else track.source)
+            .setSubtitle(if (track.isPreview) "30-second Apple Music preview" else playableSource.source)
             .setArtworkUri(track.artworkUrl?.let { android.net.Uri.parse(it) })
             .build()
-        val playableUri = AudioSourceRegistry.resolve(track)
+        val playableUri = AudioSourceRegistry.resolve(playableSource)
             ?: throw IllegalArgumentException("No playable audio provider is available for this track.")
+        // Keep the catalogue identity in the queue; only the resolved URI comes from the audio provider.
         return MediaItem.Builder().setMediaId(track.id).setUri(playableUri).setMediaMetadata(metadata).build()
     }
 
+    suspend fun resolvePlaybackSource(track: Track): Track? {
+        if (AudioSourceRegistry.canPlay(track)) return track
+        return CatalogRepository.findPlayableMatch(track)
+    }
+
     fun playTrack(track: Track, queueContext: List<Track>? = null) {
-        if (track.streamUrl.isBlank()) {
-            track.externalUrl?.let { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(it))) }
-            android.widget.Toast.makeText(context, "Opening the official music service", android.widget.Toast.LENGTH_SHORT).show()
-            return
-        }
-        selectedTrack = track
-        TrackStore.addRecent(context, track)
-        recentlyPlayed = TrackStore.loadRecentTracks(context)
-        player?.let { controller ->
-            val list = queueContext?.takeIf { l -> l.any { it.id == track.id } }?.take(50)
-            if (list != null && list.any { it.identityKey == track.identityKey }) {
-                // Only an explicit playlist or Play All action supplies a queue context.
-                controller.setMediaItems(list.map { mediaItem(it) }, list.indexOfFirst { it.identityKey == track.identityKey }, 0L)
-            } else {
-                controller.setMediaItem(mediaItem(track))
+        if (resolvingTrackId == track.id) return
+        playbackScope.launch {
+            resolvingTrackId = track.id
+            try {
+                val source = withContext(Dispatchers.IO) { resolvePlaybackSource(track) }
+                if (source == null) {
+                    if (track.externalUrl != null) {
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(track.externalUrl)))
+                        android.widget.Toast.makeText(context, "No in-app source found. Opening the official service.", android.widget.Toast.LENGTH_LONG).show()
+                    } else {
+                        android.widget.Toast.makeText(context, "No playable source found. Try another provider or track.", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                    return@launch
+                }
+                selectedTrack = track
+                TrackStore.addRecent(context, track)
+                recentlyPlayed = TrackStore.loadRecentTracks(context)
+                val controller = player ?: run {
+                    android.widget.Toast.makeText(context, "Player is still starting. Try again.", android.widget.Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                val list = queueContext?.takeIf { items ->
+                    items.any { it.identityKey == track.identityKey } && items.all { AudioSourceRegistry.canPlay(it) }
+                }?.take(50)
+                if (list != null) {
+                    controller.setMediaItems(
+                        list.map { item -> mediaItem(item) },
+                        list.indexOfFirst { it.identityKey == track.identityKey },
+                        0L
+                    )
+                } else {
+                    controller.setMediaItem(mediaItem(track, source))
+                }
+                controller.prepare()
+                controller.play()
+                isPlaying = true
+                if (source.id != track.id || source.source != track.source) {
+                    android.widget.Toast.makeText(context, "Playing via ${source.source}", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            } catch (error: Exception) {
+                android.widget.Toast.makeText(context, error.message ?: "Could not start playback.", android.widget.Toast.LENGTH_LONG).show()
+            } finally {
+                if (resolvingTrackId == track.id) resolvingTrackId = null
             }
-            controller.prepare()
-            controller.play()
-            isPlaying = true
         }
     }
 
