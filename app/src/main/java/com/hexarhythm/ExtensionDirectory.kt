@@ -56,6 +56,7 @@ object ExtensionDirectory {
                 baseUrl = "https://de1.api.radio-browser.info",
                 searchPath = "json/stations/search",
                 searchQueryParameter = "name",
+                searchLimitParameter = "limit",
                 capabilities = setOf(ExtensionCapability.CATALOG_SEARCH, ExtensionCapability.AUDIO_STREAM),
                 permissions = setOf(ExtensionPermission.NETWORK),
                 fields = ProviderFieldMap(
