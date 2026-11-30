@@ -27,7 +27,37 @@ data class CatalogSearchResult(
     val providerTracks: List<Track> = emptyList(),
     val providerFailures: Map<String, String> = emptyMap()
 ) {
-    val allTracks: List<Track> get() = (audiusTracks + providerTracks + appleTracks).distinctBy { it.identityKey }
+    /** Every provider representation is retained; only the display list is grouped. */
+    val allTracks: List<Track> get() = audiusTracks + providerTracks + appleTracks
+    val entries: List<CatalogEntry> get() = CatalogEntry.group(allTracks)
+    val displayTracks: List<Track> get() = entries.map { it.track }
+}
+
+/** One canonical catalogue result plus every known provider representation of that song. */
+data class CatalogEntry(
+    val track: Track,
+    val sources: List<Track>
+) {
+    companion object {
+        fun group(tracks: Iterable<Track>): List<CatalogEntry> =
+            tracks.groupBy { it.identityKey }.values.map { variants ->
+                val uniqueSources = variants.distinctBy { it.providerKey + "|" + it.id }
+                CatalogEntry(
+                    track = uniqueSources.maxWithOrNull(
+                        compareBy<Track> { metadataCompleteness(it) }
+                            .thenBy { if (it.artworkUrl.isNullOrBlank()) 0 else 1 }
+                            .thenBy { if (it.streamUrl.isBlank()) 0 else 1 }
+                    ) ?: variants.first(),
+                    sources = uniqueSources
+                )
+            }
+
+        private fun metadataCompleteness(track: Track): Int =
+            (if (track.isrc.isNullOrBlank()) 0 else 4) +
+                (if (track.album.isBlank()) 0 else 2) +
+                (if (track.durationSeconds > 0) 1 else 0) +
+                (if (track.genre.isBlank()) 0 else 1)
+    }
 }
 
 object CatalogRepository {
@@ -36,6 +66,7 @@ object CatalogRepository {
     private const val TRENDING_CACHE_MS = 5 * 60 * 1000L
     private val searchProviders = listOf(AudiusCatalogProvider, AppleCatalogProvider)
     private val searchCache = mutableMapOf<String, CacheEntry<CatalogSearchResult>>()
+    private val sourceIndex = mutableMapOf<String, List<Track>>()
     private var trendingCache: CacheEntry<List<Track>>? = null
 
     suspend fun searchTracks(query: String): CatalogSearchResult {
@@ -61,9 +92,17 @@ object CatalogRepository {
                 providerFailures = extensionResult.failures
             )
         }
-        if (result.allTracks.isNotEmpty()) synchronized(searchCache) {
-            searchCache[cacheKey] = CacheEntry(result, System.currentTimeMillis())
-            if (searchCache.size > 40) searchCache.minByOrNull { it.value.savedAt }?.key?.let(searchCache::remove)
+        if (result.allTracks.isNotEmpty()) {
+            synchronized(searchCache) {
+                searchCache[cacheKey] = CacheEntry(result, System.currentTimeMillis())
+                if (searchCache.size > 40) searchCache.minByOrNull { it.value.savedAt }?.key?.let(searchCache::remove)
+            }
+        }
+        synchronized(sourceIndex) {
+            result.entries.forEach { entry ->
+                sourceIndex[entry.track.identityKey] = entry.sources
+            }
+            if (sourceIndex.size > 500) sourceIndex.keys.take(sourceIndex.size - 500).forEach(sourceIndex::remove)
         }
         return result
     }
@@ -75,6 +114,11 @@ object CatalogRepository {
             target.source.trim().lowercase() !in excluded &&
             AudioSourceRegistry.canPlay(target)
         ) return target
+        val indexedSources = synchronized(sourceIndex) { sourceIndex[target.identityKey].orEmpty() }
+        val indexedMatch = TrackMatcher.rankAlternatives(target, indexedSources, excludedSources)
+            .firstOrNull { AudioSourceRegistry.canPlay(it.track) }?.track
+        if (indexedMatch != null) return indexedMatch
+
         val query = listOf(target.title, target.artist).filter { it.isNotBlank() }.joinToString(" ")
         if (query.isBlank()) return null
         val candidates = coroutineScope {

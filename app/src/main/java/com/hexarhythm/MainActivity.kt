@@ -532,8 +532,8 @@ fun HexarhythmApp() {
             isSearching = true
             searchError = null
             val results = CatalogRepository.searchTracks(query)
-            searchResults = results.audiusTracks + results.providerTracks
-            mainstreamResults = results.appleTracks
+            searchResults = results.displayTracks
+            mainstreamResults = emptyList()
             if (searchResults.isEmpty() && mainstreamResults.isEmpty()) {
                 searchError = results.audiusError?.message
                     ?: results.appleError?.message
