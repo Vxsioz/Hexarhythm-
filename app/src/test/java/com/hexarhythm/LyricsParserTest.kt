@@ -209,4 +209,31 @@ class LyricsParserTest {
 
         assertEquals(listOf("Earlier", "Later"), lines.map { it.text })
     }
+    @Test
+    fun preservesEnhancedLrcSpacingAndPunctuation() {
+        val lines = LyricsRepository.parseLrc("[00:01.00]<00:01.20>Hello, <00:01.60>  there!")
+        assertEquals("Hello,   there!", lines.single().text)
+        assertEquals(
+            listOf(LyricWord(1200L, "Hello, "), LyricWord(1600L, "  there!")),
+            lines.single().wordTimestamps
+        )
+        assertEquals(lines.single().text, lines.single().wordTimestamps.joinToString("") { it.text })
+    }
+
+    @Test
+    fun handlesMalformedEnhancedWordTimestampsWithoutLosingLyricText() {
+        val lines = LyricsRepository.parseLrc("[00:01.00]Before <00:99.00>broken <00:01.50>valid")
+        assertEquals("Before broken valid", lines.single().text)
+        assertEquals(
+            listOf(LyricWord(1000L, "Before broken "), LyricWord(1500L, "valid")),
+            lines.single().wordTimestamps
+        )
+    }
+
+    @Test
+    fun combinesRepeatedEnhancedWordTimestampsInOriginalOrder() {
+        val lines = LyricsRepository.parseLrc("[00:01.00]<00:01.20>one<00:01.20> two")
+        assertEquals(listOf(LyricWord(1200L, "one two")), lines.single().wordTimestamps)
+    }
+
 }
