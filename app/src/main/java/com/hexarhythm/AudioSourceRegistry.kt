@@ -28,7 +28,12 @@ private class InternetArchiveAudioProvider : AudioSourceProvider {
     override fun supports(track: Track) = track.source.equals("Internet Archive", ignoreCase = true)
     override fun resolve(track: Track): Uri? = secureHttpsUri(track.streamUrl)
 }
-private class JamendoAudioProvider : AudioSourceProvider {\n    override val id = "jamendo"\n    override fun supports(track: Track) = track.source.equals("Jamendo", ignoreCase = true)\n    override fun resolve(track: Track): Uri? = secureHttpsUri(track.streamUrl)\n}\nprivate class AudiusAudioProvider : AudioSourceProvider {
+private class JamendoAudioProvider : AudioSourceProvider {
+    override val id = "jamendo"
+    override fun supports(track: Track) = track.source.equals("Jamendo", ignoreCase = true)
+    override fun resolve(track: Track): Uri? = secureHttpsUri(track.streamUrl)
+}
+private class AudiusAudioProvider : AudioSourceProvider {
     override val id = "audius"
     override fun supports(track: Track) = track.source.equals("Audius", ignoreCase = true)
     override fun resolve(track: Track): Uri? = secureHttpsUri(track.streamUrl)

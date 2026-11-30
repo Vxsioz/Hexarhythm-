@@ -30,6 +30,7 @@ object TrackMatcher {
         track.providerKey == "local_files" -> 100
         track.providerKey == "community_uploads" -> 90
         track.source.equals("Internet Archive", ignoreCase = true) -> 80
+        track.source.equals("Jamendo", ignoreCase = true) -> 75
         track.providerKey == "audius" -> 70
         track.id.startsWith("ext:") -> 40
         else -> 20
@@ -160,6 +161,7 @@ val Track.providerKey: String
             if (packageId.isNotBlank()) return "extension:${packageId.lowercase(Locale.ROOT)}"
         }
         if (source.equals("Audius", ignoreCase = true)) return "audius"
+        if (source.equals("Jamendo", ignoreCase = true)) return "jamendo"
         if (streamUrl.contains("/storage/v1/object/public/community-audio/", ignoreCase = true)) {
             return "community_uploads"
         }

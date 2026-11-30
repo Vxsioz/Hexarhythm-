@@ -18,7 +18,11 @@ private object AudiusCatalogProvider : CatalogProvider {
     override suspend fun search(query: String) = AudiusRepository.searchTracks(query)
     override suspend fun trending() = AudiusRepository.trendingTracks()
 }
-private object JamendoCatalogProvider : CatalogProvider {\n    override val id = "jamendo"\n    override suspend fun search(query: String) = JamendoRepository.searchTracks(query)\n}\nprivate object InternetArchiveCatalogProvider : CatalogProvider {
+private object JamendoCatalogProvider : CatalogProvider {
+    override val id = "jamendo"
+    override suspend fun search(query: String) = JamendoRepository.searchTracks(query)
+}
+private object InternetArchiveCatalogProvider : CatalogProvider {
     override val id = "internet_archive"
     override suspend fun search(query: String) = InternetArchiveRepository.searchTracks(query)
 }
@@ -128,11 +132,13 @@ object CatalogRepository {
             val audius = async { runCatching { if (ExtensionManager.isEnabled("audius")) searchProviders[0].search(normalized) else emptyList() } }
             val apple = async { runCatching { if (ExtensionManager.isEnabled("apple_music")) searchProviders[1].search(normalized) else emptyList() } }
             val extensions = async { runCatching { ProviderRuntime.search(normalized) } }
-            val archive = async { runCatching { if (ExtensionManager.isEnabled("internet_archive")) InternetArchiveCatalogProvider.search(normalized) else emptyList() } }\n            val jamendo = async { runCatching { if (ExtensionManager.isEnabled("jamendo")) JamendoCatalogProvider.search(normalized) else emptyList() } }
+            val archive = async { runCatching { if (ExtensionManager.isEnabled("internet_archive")) InternetArchiveCatalogProvider.search(normalized) else emptyList() } }
+            val jamendo = async { runCatching { if (ExtensionManager.isEnabled("jamendo")) JamendoCatalogProvider.search(normalized) else emptyList() } }
             val audiusResult = audius.await()
             val appleResult = apple.await()
             val extensionResult = extensions.await().getOrDefault(ProviderResult(emptyList()))
-            val archiveResult = archive.await()\n            val jamendoResult = jamendo.await()
+            val archiveResult = archive.await()
+            val jamendoResult = jamendo.await()
             CatalogSearchResult(
                 audiusTracks = audiusResult.getOrDefault(emptyList()),
                 appleTracks = appleResult.getOrDefault(emptyList()),
@@ -140,7 +146,8 @@ object CatalogRepository {
                 appleError = appleResult.exceptionOrNull(),
                 providerTracks = extensionResult.tracks + archiveResult.getOrDefault(emptyList()) + jamendoResult.getOrDefault(emptyList()),
                 providerFailures = extensionResult.failures +
-                    (archiveResult.exceptionOrNull()?.let { mapOf("Internet Archive" to (it.message ?: "Unavailable")) } ?: emptyMap()) +\n                    (jamendoResult.exceptionOrNull()?.let { mapOf("Jamendo" to (it.message ?: "Unavailable")) } ?: emptyMap())
+                    (archiveResult.exceptionOrNull()?.let { mapOf("Internet Archive" to (it.message ?: "Unavailable")) } ?: emptyMap()) +
+                    (jamendoResult.exceptionOrNull()?.let { mapOf("Jamendo" to (it.message ?: "Unavailable")) } ?: emptyMap())
             )
         }
         val partition = partition(raw.allTracks, resolveElsewhere = { findPlayableMatch(it) })
@@ -173,7 +180,8 @@ object CatalogRepository {
     private fun defaultSources(): List<NamedSearch> = listOf(
         NamedSearch("Audius") { q -> if (ExtensionManager.isEnabled("audius")) AudiusRepository.searchTracks(q) else emptyList() },
         NamedSearch("Extensions") { q -> ProviderRuntime.search(q).tracks },
-        NamedSearch("Internet Archive") { q -> if (ExtensionManager.isEnabled("internet_archive")) InternetArchiveRepository.searchTracks(q) else emptyList() },\n        NamedSearch("Jamendo") { q -> if (ExtensionManager.isEnabled("jamendo")) JamendoRepository.searchTracks(q) else emptyList() }
+        NamedSearch("Internet Archive") { q -> if (ExtensionManager.isEnabled("internet_archive")) InternetArchiveRepository.searchTracks(q) else emptyList() },
+        NamedSearch("Jamendo") { q -> if (ExtensionManager.isEnabled("jamendo")) JamendoRepository.searchTracks(q) else emptyList() }
     )
 
     /** Queries every source concurrently; one failing or slow provider never blocks the others. */
