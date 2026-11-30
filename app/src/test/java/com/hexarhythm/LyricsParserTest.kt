@@ -36,6 +36,20 @@ class LyricsParserTest {
         assertEquals("Valid lyric", lines.single().text)
     }
 
+
+    @Test
+    fun appliesPositiveAndNegativeGlobalOffsets() {
+        val positive = LyricsRepository.parseLrc(
+            "[offset:150]\n[00:01.00]Shifted forward"
+        )
+        val negative = LyricsRepository.parseLrc(
+            "[offset:-1500]\n[00:01.00]Clamped to zero\n[00:03.00]Shifted backward"
+        )
+
+        assertEquals(1150L, positive.single().timestampMs)
+        assertEquals(listOf(0L, 1500L), negative.map { it.timestampMs })
+    }
+
     @Test
     fun sortsLinesByTimestamp() {
         val lines = LyricsRepository.parseLrc(
