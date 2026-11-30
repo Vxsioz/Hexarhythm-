@@ -38,18 +38,21 @@ object PlaybackPolicy {
                 if (stream.startsWith("file:", ignoreCase = true)) SourceClass.VERIFIED_AD_FREE_FULL_TRACK else SourceClass.UNSUPPORTED
             key.startsWith("extension:") -> {
                 val manifest = extensionOf(track) ?: return SourceClass.UNSUPPORTED
+                val trustedAdFree = ExtensionDirectory.featured.any { listing ->
+                    listing.manifest == manifest && manifest.adFree && !manifest.accountRequired
+                }
                 when {
                     !https -> if (stream.isBlank()) SourceClass.METADATA_ONLY else SourceClass.UNSUPPORTED
                     manifest.accountRequired -> SourceClass.FULL_TRACK_ACCOUNT_REQUIRED
-                    !manifest.adFree -> SourceClass.FULL_TRACK_ADS_POSSIBLE
+                    !trustedAdFree -> SourceClass.FULL_TRACK_ADS_POSSIBLE
                     else -> SourceClass.VERIFIED_AD_FREE_FULL_TRACK
                 }
             }
-            track.source.equals("Hexarhythm Community", ignoreCase = true) ->
+            key == "community_uploads" || track.source.equals("Hexarhythm Community", ignoreCase = true) ->
                 if (!track.rightsConfirmed) SourceClass.UNSUPPORTED
                 else if (https) SourceClass.VERIFIED_AD_FREE_FULL_TRACK
                 else if (stream.isBlank()) SourceClass.METADATA_ONLY else SourceClass.UNSUPPORTED
-            key == "community_uploads" || key == "audius" || track.source.equals("Internet Archive", ignoreCase = true) || track.source.equals("Jamendo", ignoreCase = true) ->
+            key == "audius" || track.source.equals("Internet Archive", ignoreCase = true) || track.source.equals("Jamendo", ignoreCase = true) ->
                 if (https) SourceClass.VERIFIED_AD_FREE_FULL_TRACK
                 else if (stream.isBlank()) SourceClass.METADATA_ONLY else SourceClass.UNSUPPORTED
             stream.isBlank() ->

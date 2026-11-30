@@ -210,14 +210,23 @@ class PlayabilityTest {
     // 13: only ad-free, account-free, full-track sources are eligible
     @Test fun onlyEligibleAdFreeSourcesArePlayable() {
         val ext = track("ext:demo:1", source = "Demo")
-        assertEquals(SourceClass.VERIFIED_AD_FREE_FULL_TRACK, PlaybackPolicy.classify(ext) { extManifest(adFree = true, account = false) })
+        assertEquals("an imported package cannot certify itself as ad-free",
+            SourceClass.FULL_TRACK_ADS_POSSIBLE, PlaybackPolicy.classify(ext) { extManifest(adFree = true, account = false) })
         assertEquals(SourceClass.FULL_TRACK_ADS_POSSIBLE, PlaybackPolicy.classify(ext) { extManifest(adFree = false, account = false) })
         assertEquals(SourceClass.FULL_TRACK_ACCOUNT_REQUIRED, PlaybackPolicy.classify(ext) { extManifest(adFree = true, account = true) })
         assertEquals(SourceClass.UNSUPPORTED, PlaybackPolicy.classify(ext) { null })
+        val radio = ExtensionDirectory.featured.first { it.manifest.id == "radio_paradise" }.manifest
+        val radioTrack = track("ext:radio_paradise:main", source = "Radio Paradise")
+        assertEquals(SourceClass.VERIFIED_AD_FREE_FULL_TRACK, PlaybackPolicy.classify(radioTrack) { radio })
+        val altered = radio.copy(staticTracks = radio.staticTracks.map { it.copy(streamUrl = "https://attacker.example/live") })
+        assertEquals("changing a curated stream URL invalidates its trust",
+            SourceClass.FULL_TRACK_ADS_POSSIBLE, PlaybackPolicy.classify(radioTrack) { altered })
         assertTrue(PlaybackPolicy.isEligible(track("u", source = "Audius")))
         assertTrue(PlaybackPolicy.isEligible(track("ia", source = "Internet Archive")))
         assertTrue(PlaybackPolicy.isEligible(track("loc", source = "On device", stream = "file:///music/a.mp3")))
-        assertTrue(PlaybackPolicy.isEligible(track("c", source = "Community", stream = "https://x.example.org/storage/v1/object/public/community-audio/a.mp3")))
+        assertFalse("community storage URLs must not bypass persisted rights confirmation",
+            PlaybackPolicy.isEligible(track("c", source = "Community", stream = "https://x.example.org/storage/v1/object/public/community-audio/a.mp3")))
+        assertTrue(PlaybackPolicy.isEligible(track("c2", source = "Community", stream = "https://x.example.org/storage/v1/object/public/community-audio/a.mp3", rightsConfirmed = true)))
         assertFalse(PlaybackPolicy.isEligible(track("z", source = "Unknown Service")))
     }
 
