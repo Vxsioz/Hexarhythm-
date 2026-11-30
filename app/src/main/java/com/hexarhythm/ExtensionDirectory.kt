@@ -45,6 +45,34 @@ object ExtensionDirectory {
             category = "Live radio · Eclectic",
             infoUrl = "https://radioparadise.com",
             termsNote = "Commercial-free and listener-supported. Basic listening does not require registration. Stream availability and programming are controlled by Radio Paradise."
+        ),
+        CuratedExtensionListing(
+            manifest = ThirdPartyExtensionPackage(
+                id = "radio_browser_directory",
+                name = "Radio Browser",
+                version = "1.0.0",
+                description = "Search a community-maintained directory of public internet radio stations and play stations that provide compatible HTTPS streams. No listener account is required; station advertising varies.",
+                publisher = "Radio Browser community",
+                baseUrl = "https://de1.api.radio-browser.info",
+                searchPath = "json/stations/search",
+                searchQueryParameter = "name",
+                capabilities = setOf(ExtensionCapability.CATALOG_SEARCH, ExtensionCapability.AUDIO_STREAM),
+                permissions = setOf(ExtensionPermission.NETWORK),
+                fields = ProviderFieldMap(
+                    id = "stationuuid",
+                    title = "name",
+                    artist = "country",
+                    artwork = "favicon",
+                    stream = "url_resolved",
+                    duration = "duration",
+                    genre = "tags"
+                ),
+                adFree = false,
+                accountRequired = false
+            ),
+            category = "Internet radio directory",
+            infoUrl = "https://www.radio-browser.info/",
+            termsNote = "No listener sign-up is required. Radio Browser indexes independent stations; each station sets its own advertising and content policy."
         )
     )
 }
