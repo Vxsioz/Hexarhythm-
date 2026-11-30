@@ -1063,9 +1063,9 @@ fun HexarhythmApp() {
                                 }
                                 Text(listing.manifest.description, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 9.dp)) {
-                                    AssistChip(onClick = {}, label = { Text(if (listing.manifest.adFree) "Commercial-free" else "Ad policy varies", fontSize = 10.sp) })
-                                    AssistChip(onClick = {}, label = { Text(if (listing.manifest.accountRequired) "Account required" else "No account", fontSize = 10.sp) })
-                                    AssistChip(onClick = {}, label = { Text("Live radio", fontSize = 10.sp) })
+                                    Text(if (listing.manifest.adFree) "COMMERCIAL-FREE" else "ADS VARY", color = if (listing.manifest.adFree) Violet else Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.background(Color(0xFF292432), RoundedCornerShape(20.dp)).padding(horizontal = 9.dp, vertical = 6.dp))
+                                    Text(if (listing.manifest.accountRequired) "ACCOUNT NEEDED" else "NO ACCOUNT", color = Violet, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.background(Color(0xFF292432), RoundedCornerShape(20.dp)).padding(horizontal = 9.dp, vertical = 6.dp))
+                                    Text(if (listing.category.contains("radio", true)) "RADIO" else "MUSIC", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.background(Color(0xFF292432), RoundedCornerShape(20.dp)).padding(horizontal = 9.dp, vertical = 6.dp))
                                 }
                                 Text(listing.termsNote, color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 5.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
