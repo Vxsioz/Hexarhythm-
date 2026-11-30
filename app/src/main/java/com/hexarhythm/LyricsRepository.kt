@@ -5,6 +5,7 @@ import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.text.Normalizer
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -92,9 +93,9 @@ object LyricsRepository {
 
     private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 
-    private fun normalize(value: String): String = value
+    private fun normalize(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFKC)
         .lowercase()
-        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+        .replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ")
         .trim()
         .replace(Regex("\\s+"), " ")
 
