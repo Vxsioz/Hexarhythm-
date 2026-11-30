@@ -61,7 +61,7 @@ object ExtensionDirectory {
                 fields = ProviderFieldMap(
                     id = "stationuuid",
                     title = "name",
-                    artist = "country",
+                    artist = "countrycode",
                     artwork = "favicon",
                     stream = "url_resolved",
                     duration = "duration",
