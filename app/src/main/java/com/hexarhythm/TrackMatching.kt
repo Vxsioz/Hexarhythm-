@@ -16,9 +16,24 @@ object TrackMatcher {
                     // Prefer full-length audio over metadata-only or preview entries on equal matches.
                     .thenBy { if (it.track.isPreview) 1 else 0 }
                     .thenBy { if (it.track.streamUrl.isBlank()) 1 else 0 }
+                    .thenByDescending { sourcePreference(it.track) }
                     .thenBy { it.track.providerKey }
                     .thenBy { it.track.id }
             )
+
+    /**
+     * Deterministic tie-breaker for equally good playable matches.
+     * It prefers device-owned or community/publicly licensed delivery paths;
+     * it does not claim to detect advertisements embedded inside audio.
+     */
+    internal fun sourcePreference(track: Track): Int = when {
+        track.providerKey == "local_files" -> 100
+        track.providerKey == "community_uploads" -> 90
+        track.source.equals("Internet Archive", ignoreCase = true) -> 80
+        track.providerKey == "audius" -> 70
+        track.id.startsWith("ext:") -> 40
+        else -> 20
+    }
 
     fun rankAlternatives(target: Track, candidates: Iterable<Track>, excludedSources: Set<String>): List<Match> {
         val excluded = excludedSources.map { it.trim().lowercase(Locale.ROOT) }.toSet()

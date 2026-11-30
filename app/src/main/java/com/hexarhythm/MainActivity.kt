@@ -2056,8 +2056,8 @@ fun TrackRow(track: Track, isFavorite: Boolean, onClick: () -> Unit, onFavorite:
             Text(track.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
             Text(
                 when {
-                    track.isPreview -> "PREVIEW ONLY · NOT FULL-LENGTH"
-                    track.streamUrl.isBlank() -> "${track.artist} · CATALOGUE ONLY · NO IN-APP AUDIO"
+                    track.isPreview -> "PREVIEW LISTING · SEARCHING FOR FULL-TRACK MATCH"
+                    track.streamUrl.isBlank() -> "${track.artist} · CATALOGUE MATCH · WILL CHECK OTHER PROVIDERS"
                     track.genre.isBlank() -> "${track.artist} · ${track.source}"
                     else -> "${track.artist} · ${track.genre} · ${track.source}"
                 },
@@ -2067,9 +2067,7 @@ fun TrackRow(track: Track, isFavorite: Boolean, onClick: () -> Unit, onFavorite:
             )
         }
         IconBtn(if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorite", tint = if (isFavorite) Violet else Muted, iconSize = 22.dp, boxSize = 40.dp, onClick = onFavorite)
-        if (track.streamUrl.isNotBlank()) {
-            IconBtn(Icons.Rounded.PlaylistAdd, "Add to queue", tint = Muted, iconSize = 24.dp, boxSize = 40.dp, onClick = onQueue)
-        }
+        IconBtn(Icons.Rounded.PlaylistAdd, "Find a playable source and add to queue", tint = Muted, iconSize = 24.dp, boxSize = 40.dp, onClick = onQueue)
     }
 }
 

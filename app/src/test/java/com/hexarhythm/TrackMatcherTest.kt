@@ -59,6 +59,18 @@ class TrackMatcherTest {
         assertEquals("Audius", ranked.first().track.source)
     }
 
+    @Test fun knownDirectSourcesArePreferredForEqualRecordingMatches() {
+        val target = track(isrc = "USUG11100001")
+        val catalogue = track(source = "Apple Music", isrc = "USUG11100001").copy(streamUrl = "")
+        val audius = track(source = "Audius", isrc = "USUG11100001")
+        val community = track(source = "Community", isrc = "USUG11100001").copy(
+            streamUrl = "https://example.org/storage/v1/object/public/community-audio/song.mp3"
+        )
+        val ranked = TrackMatcher.rank(target, listOf(catalogue, audius, community))
+        assertEquals("Community", ranked.first().track.source)
+        assertEquals("Audius", ranked[1].track.source)
+    }
+
     @Test fun fullLengthSourceRanksAheadOfPreviewForSameRecording() {
         val target = track(isrc = "USUG11100001")
         val preview = track(source = "Preview", isrc = "USUG11100001").copy(isPreview = true)
