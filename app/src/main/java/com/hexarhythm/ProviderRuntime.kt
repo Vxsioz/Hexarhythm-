@@ -63,7 +63,7 @@ object ProviderRuntime {
     suspend fun search(query: String): ProviderResult {
         val text = query.trim().take(120)
         if (text.isEmpty()) return ProviderResult(emptyList())
-        return gather(ExtensionCapability.CATALOG_SEARCH) { p ->
+        return gather(ExtensionCapability.CATALOG_SEARCH, staticQuery = text) { p ->
             val path = p.searchPath
             val param = p.searchQueryParameter
             if (path == null || param == null) null else endpoint(p, path, listOf(param to text))
@@ -71,7 +71,7 @@ object ProviderRuntime {
     }
 
     suspend fun trending(): ProviderResult =
-        gather(ExtensionCapability.TRENDING) { p -> p.trendingPath?.let { endpoint(p, it, emptyList()) } }
+        gather(ExtensionCapability.TRENDING, includeStatic = true) { p -> p.trendingPath?.let { endpoint(p, it, emptyList()) } }
 
     /** Asks providers in priority order for lyrics; the first non-empty answer wins. */
     suspend fun lyrics(title: String, artist: String): String? {
@@ -106,6 +106,8 @@ object ProviderRuntime {
 
     private suspend fun gather(
         capability: ExtensionCapability,
+        staticQuery: String? = null,
+        includeStatic: Boolean = false,
         urlFor: (ThirdPartyExtensionPackage) -> String?
     ): ProviderResult = coroutineScope {
         val providers = active.filter { canUse(it, capability) }
@@ -118,6 +120,21 @@ object ProviderRuntime {
         outcomes.forEach { outcome ->
             outcome.tracks.forEach { track ->
                 if (seen.add(track.title.lowercase() + "|" + track.artist.lowercase())) merged += track
+            }
+        }
+        providers.filter { canUse(it, ExtensionCapability.AUDIO_STREAM) }.forEach { provider ->
+            provider.manifest.staticTracks.forEach { item ->
+                val matches = includeStatic || staticQuery?.let { query ->
+                    listOf(item.title, item.artist, item.genre, provider.manifest.name).any { it.contains(query, ignoreCase = true) }
+                } == true
+                if (matches) {
+                    val track = Track(
+                        id = "ext:${provider.manifest.id}:${item.id}", title = item.title, artist = item.artist,
+                        genre = item.genre, artworkUrl = item.artworkUrl, durationSeconds = 0,
+                        streamUrl = item.streamUrl, source = provider.manifest.name
+                    )
+                    if (seen.add(track.title.lowercase() + "|" + track.artist.lowercase())) merged += track
+                }
             }
         }
         ProviderResult(
