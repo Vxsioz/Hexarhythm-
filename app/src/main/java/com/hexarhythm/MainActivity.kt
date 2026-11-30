@@ -1470,7 +1470,7 @@ fun HexarhythmApp() {
                     slideOutVertically(targetOffsetY = { it / 4 }, animationSpec = tween(MotionTokens.QUICK))
             ) {
                 selectedTrack?.let { track ->
-                    Column(Modifier.fillMaxWidth().animateContentSize(animationSpec = MotionTokens.navigation).padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(Panel)) {
+                    Column(Modifier.fillMaxWidth().animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy)).padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(Panel)) {
                         Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0xFF2A2A32))) {
                             Box(
                                 Modifier.fillMaxWidth(
