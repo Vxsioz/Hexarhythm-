@@ -384,11 +384,12 @@ fun HexarhythmApp() {
                 }
                 val position = controller.currentPosition.coerceAtLeast(0L)
                 val itemIndex = controller.currentMediaItemIndex
+                val excludedSources = attempted.toSet()
                 fallbackInProgress += mediaId
                 playbackScope.launch {
                     try {
                         val alternative = withContext(Dispatchers.IO) {
-                            CatalogRepository.findPlayableMatch(track, attempted.toSet())
+                            CatalogRepository.findPlayableMatch(track, excludedSources)
                         }
                         val activeController = player
                         if (alternative == null || activeController == null ||

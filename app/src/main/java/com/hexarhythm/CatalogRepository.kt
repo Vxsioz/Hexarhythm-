@@ -70,7 +70,7 @@ object CatalogRepository {
 
     /** Search enabled audio providers and accept only a high-confidence, currently playable match. */
     suspend fun findPlayableMatch(target: Track, excludedSources: Set<String> = emptySet()): Track? {
-        if (AudioSourceRegistry.canPlay(target)) return target
+        if (target.source.trim().lowercase() !in excludedSources.map { it.trim().lowercase() } && AudioSourceRegistry.canPlay(target)) return target
         val query = listOf(target.title, target.artist).filter { it.isNotBlank() }.joinToString(" ")
         if (query.isBlank()) return null
         val candidates = coroutineScope {
