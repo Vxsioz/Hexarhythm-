@@ -1048,6 +1048,38 @@ fun HexarhythmApp() {
                                 fontSize = 11.sp,
                                 modifier = Modifier.padding(bottom = 10.dp)
                             )
+                            Text("DISCOVER PROVIDERS", color = Violet, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
+                            Text("Free listening options that do not require a listener account. Availability and stream formats are controlled by each provider.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+                        }
+                        items(ExtensionDirectory.featured, key = { "directory_${it.manifest.id}" }) { listing ->
+                            val isInstalled = installedPackages.any { it.manifest.id == listing.manifest.id }
+                            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).background(Panel, RoundedCornerShape(16.dp)).padding(15.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(listing.manifest.name, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                        Text(listing.category, color = Muted, fontSize = 11.sp)
+                                    }
+                                    Text(if (isInstalled) "INSTALLED" else "FEATURED", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Text(listing.manifest.description, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 9.dp)) {
+                                    AssistChip(onClick = {}, label = { Text(if (listing.manifest.adFree) "Commercial-free" else "Ad policy varies", fontSize = 10.sp) })
+                                    AssistChip(onClick = {}, label = { Text(if (listing.manifest.accountRequired) "Account required" else "No account", fontSize = 10.sp) })
+                                    AssistChip(onClick = {}, label = { Text("Live radio", fontSize = 10.sp) })
+                                }
+                                Text(listing.termsNote, color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 5.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(onClick = {
+                                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(listing.infoUrl)))
+                                    }) { Text("PROVIDER INFO", color = Muted, fontSize = 10.sp) }
+                                    Spacer(Modifier.weight(1f))
+                                    if (!isInstalled) TextButton(onClick = { extensionCandidate = listing.manifest }) { Text("INSTALL", color = Violet, fontWeight = FontWeight.Bold) }
+                                }
+                            }
+                        }
+                        item {
+                            Text("INSTALLED BUILT-IN PROVIDERS", color = Violet, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+                        }
                         }
                         items(extensionList, key = { it.id }) { extension ->
                             Column(
@@ -1125,6 +1157,8 @@ fun HexarhythmApp() {
                                     Text("Publisher: ${candidate.publisher}", modifier = Modifier.padding(top = 8.dp))
                                     Text("Version: ${candidate.version}", color = Muted, fontSize = 12.sp)
                                     Text("Requested permissions: ${candidate.permissions.joinToString { it.name }}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                                    if (candidate.adFree) Text("Provider is listed as commercial-free.", color = Violet, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+                                    if (!candidate.accountRequired) Text("No listener account is required.", color = Violet, fontSize = 11.sp)
                                     Text("This package only declares provider metadata. Downloaded code is never executed.", color = Color(0xFFFFC477), fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
                                 }
                             },
