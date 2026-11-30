@@ -1286,6 +1286,11 @@ fun HexarhythmApp() {
                                     )
                                 }
                                 Text(extension.description, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                                when (extension.id) {
+                                    "audius", "internet_archive" -> Text("NO LISTENER ACCOUNT REQUIRED", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                                    "community_uploads" -> Text("PUBLIC STREAMS NEED NO SIGN-IN · UPLOADS REQUIRE AN ACCOUNT", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                                    "apple_music" -> Text("CATALOGUE ONLY · NOT A DIRECT AUDIO STREAM", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                                }
                                 extension.limitation?.let {
                                     Text(it, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                                 }

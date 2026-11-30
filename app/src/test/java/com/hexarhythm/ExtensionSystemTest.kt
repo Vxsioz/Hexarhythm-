@@ -14,6 +14,8 @@ class ExtensionSystemTest {
         assertTrue("apple_music" in ids)
         assertTrue("deezer" in ids)
         assertTrue("audius" in ids)
+        assertTrue("internet_archive" in ids)
+        assertTrue("community_uploads" in ids)
         assertTrue("provider_extensions" in ids)
     }
 
@@ -23,6 +25,16 @@ class ExtensionSystemTest {
         assertNotNull(spotify)
         assertTrue(spotify!!.riskNotice.orEmpty().contains("account restrictions"))
         assertTrue(spotify.limitation.orEmpty().contains("API access"))
+    }
+
+    @Test
+    fun internetArchiveIsAnAccountFreePlayableProviderWithRightsLimits() {
+        val archive = ExtensionManager.find("internet_archive")!!
+        assertEquals(ExtensionIntegrationState.READY, archive.integrationState)
+        assertTrue(ExtensionCapability.CATALOG_SEARCH in archive.capabilities)
+        assertTrue(ExtensionCapability.AUDIO_STREAM in archive.capabilities)
+        assertTrue(archive.description.contains("sign-up is not required"))
+        assertTrue(archive.limitation.orEmpty().contains("CC BY-SA"))
     }
 
     @Test

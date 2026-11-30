@@ -23,6 +23,11 @@ private class ProviderAudioProvider : AudioSourceProvider {
     override fun supports(track: Track) = ProviderRuntime.ownerOf(track) != null
     override fun resolve(track: Track): Uri? = ProviderRuntime.resolveAudioUrl(track)?.let(Uri::parse)
 }
+private class InternetArchiveAudioProvider : AudioSourceProvider {
+    override val id = "internet_archive"
+    override fun supports(track: Track) = track.source.equals("Internet Archive", ignoreCase = true)
+    override fun resolve(track: Track): Uri? = secureHttpsUri(track.streamUrl)
+}
 private class AudiusAudioProvider : AudioSourceProvider {
     override val id = "audius"
     override fun supports(track: Track) = track.source.equals("Audius", ignoreCase = true)
@@ -36,7 +41,8 @@ private class CommunityUploadAudioProvider : AudioSourceProvider {
 
 object AudioSourceRegistry {
     private val providers: List<AudioSourceProvider> = listOf(
-        ProviderAudioProvider(), LocalFileAudioProvider(), CommunityUploadAudioProvider(), AudiusAudioProvider()
+        ProviderAudioProvider(), LocalFileAudioProvider(), CommunityUploadAudioProvider(),
+        InternetArchiveAudioProvider(), AudiusAudioProvider()
     )
     private fun activeProviders() = providers.filter { it is ProviderAudioProvider || ExtensionManager.isEnabled(it.id) }
 

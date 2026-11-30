@@ -14,6 +14,10 @@ private object AudiusCatalogProvider : CatalogProvider {
     override suspend fun search(query: String) = AudiusRepository.searchTracks(query)
     override suspend fun trending() = AudiusRepository.trendingTracks()
 }
+private object InternetArchiveCatalogProvider : CatalogProvider {
+    override val id = "internet_archive"
+    override suspend fun search(query: String) = InternetArchiveRepository.searchTracks(query)
+}
 private object AppleCatalogProvider : CatalogProvider {
     override val id = "apple"
     override suspend fun search(query: String) = AppleMusicRepository.searchSongs(query)
@@ -107,16 +111,19 @@ object CatalogRepository {
             val audius = async { runCatching { if (ExtensionManager.isEnabled("audius")) searchProviders[0].search(normalized) else emptyList() } }
             val apple = async { runCatching { if (ExtensionManager.isEnabled("apple_music")) searchProviders[1].search(normalized) else emptyList() } }
             val extensions = async { runCatching { ProviderRuntime.search(normalized) } }
+            val archive = async { runCatching { if (ExtensionManager.isEnabled("internet_archive")) InternetArchiveCatalogProvider.search(normalized) else emptyList() } }
             val audiusResult = audius.await()
             val appleResult = apple.await()
             val extensionResult = extensions.await().getOrDefault(ProviderResult(emptyList()))
+            val archiveResult = archive.await()
             CatalogSearchResult(
                 audiusTracks = audiusResult.getOrDefault(emptyList()),
                 appleTracks = appleResult.getOrDefault(emptyList()),
                 audiusError = audiusResult.exceptionOrNull(),
                 appleError = appleResult.exceptionOrNull(),
-                providerTracks = extensionResult.tracks,
-                providerFailures = extensionResult.failures
+                providerTracks = extensionResult.tracks + archiveResult.getOrDefault(emptyList()),
+                providerFailures = extensionResult.failures +
+                    (archiveResult.exceptionOrNull()?.let { mapOf("Internet Archive" to (it.message ?: "Unavailable")) } ?: emptyMap())
             )
         }
         if (result.allTracks.isNotEmpty()) {
@@ -161,7 +168,8 @@ object CatalogRepository {
                     .getOrDefault(emptyList())
             }
             val extensions = async { runCatching { ProviderRuntime.search(query).tracks }.getOrDefault(emptyList()) }
-            audius.await() + extensions.await()
+            val archive = async { runCatching { if (ExtensionManager.isEnabled("internet_archive")) InternetArchiveRepository.searchTracks(query) else emptyList() }.getOrDefault(emptyList()) }
+            audius.await() + extensions.await() + archive.await()
         }
         return TrackMatcher.rankAlternatives(target, candidates, excludedSources)
             .firstOrNull { AudioSourceRegistry.canPlay(it.track) }?.track

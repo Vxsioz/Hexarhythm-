@@ -64,11 +64,16 @@ object ExtensionManager {
     private const val PREFERENCES = "hexarhythm_extensions"
     private const val ENABLED_KEY = "enabled_extension_ids"
     private const val ORDER_KEY = "extension_order"
-    @Volatile private var activeIds: Set<String> = setOf("local_files", "audius", "apple_music", "community_uploads")
+    @Volatile private var activeIds: Set<String> = setOf("local_files", "audius", "internet_archive", "apple_music", "community_uploads")
 
     fun initialize(context: Context) {
-        activeIds = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-            .getStringSet(ENABLED_KEY, null)?.toSet() ?: activeIds
+        val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        val stored = preferences.getStringSet(ENABLED_KEY, null)
+        activeIds = stored?.toSet() ?: activeIds
+        if (stored != null && "internet_archive" !in stored) {
+            activeIds = stored.toSet() + "internet_archive"
+            preferences.edit().putStringSet(ENABLED_KEY, activeIds).apply()
+        }
     }
 
     fun isEnabled(id: String): Boolean = id in activeIds
@@ -164,6 +169,17 @@ object ExtensionManager {
             permissions = setOf(ExtensionPermission.NETWORK),
             integrationState = ExtensionIntegrationState.READY,
             isOfficialService = true
+        ),
+        ExtensionManifest(
+            id = "internet_archive",
+            name = "Internet Archive",
+            version = "1.0.0",
+            description = "Search and stream public-domain and selected Creative Commons audio from the Internet Archive. Listener sign-up is not required.",
+            kind = ExtensionKind.MUSIC_SERVICE,
+            capabilities = setOf(ExtensionCapability.CATALOG_SEARCH, ExtensionCapability.AUDIO_STREAM),
+            permissions = setOf(ExtensionPermission.NETWORK),
+            integrationState = ExtensionIntegrationState.READY,
+            limitation = "Only items with an explicit Public Domain, CC0, CC BY or CC BY-SA declaration are listed. Rights metadata is supplied by uploaders and should be checked on the item page."
         ),
         ExtensionManifest(
             id = "community_uploads",
