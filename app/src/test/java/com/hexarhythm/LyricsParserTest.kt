@@ -50,6 +50,16 @@ class LyricsParserTest {
         assertEquals(listOf(0L, 1500L), negative.map { it.timestampMs })
     }
 
+
+    @Test
+    fun parsesTimestampsBeyondNinetyNineMinutes() {
+        val lines = LyricsRepository.parseLrc("[123:45.00]Long recording")
+
+        assertEquals(1, lines.size)
+        assertEquals(7_425_000L, lines.single().timestampMs)
+        assertEquals("Long recording", lines.single().text)
+    }
+
     @Test
     fun sortsLinesByTimestamp() {
         val lines = LyricsRepository.parseLrc(
