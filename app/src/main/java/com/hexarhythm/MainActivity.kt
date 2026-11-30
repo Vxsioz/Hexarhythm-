@@ -210,9 +210,7 @@ fun HexarhythmApp() {
     var resolvingTrackId by remember { mutableStateOf<String?>(null) }
     var playbackRequestId by remember { mutableStateOf(0L) }
     val playbackTracks = remember { mutableMapOf<String, Track>() }
-    val fallbackAttempts = remember { mutableMapOf<String, MutableSet<String>>() }
-    val fallbackInProgress = remember { mutableSetOf<String>() }
-    var activeFallbackTrackId by remember { mutableStateOf<String?>(null) }
+    val fallbackTracker = remember { PlaybackFallbackTracker() }
     val playbackScope = rememberCoroutineScope()
     val queueResolutionSemaphore = remember { Semaphore(3) }
     var isSearching by remember { mutableStateOf(false) }
@@ -373,13 +371,7 @@ fun HexarhythmApp() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 if (mediaItem == null) return
                 val streamUrl = mediaItem.localConfiguration?.uri?.toString().orEmpty()
-                if (activeFallbackTrackId != mediaItem.mediaId ||
-                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
-                ) {
-                    activeFallbackTrackId = mediaItem.mediaId
-                    fallbackAttempts.clear()
-                    fallbackInProgress.clear()
-                }
+                fallbackTracker.onMediaTransition(mediaItem.mediaId, controller?.currentMediaItemIndex ?: -1)
                 val knownTrack = playbackTracks[mediaItem.mediaId] ?: (searchResults + mainstreamResults + favorites + importedTracks).firstOrNull {
                     it.id == mediaItem.mediaId || it.streamUrl == streamUrl
                 }
@@ -409,17 +401,15 @@ fun HexarhythmApp() {
                     ?.trim()
                     ?.takeIf { it.isNotBlank() }
                     ?: item.mediaMetadata.subtitle?.toString()?.trim().orEmpty()
-                if (failedSource.isBlank() || fallbackInProgress.contains(mediaId)) return
-                val attempted = fallbackAttempts.getOrPut(mediaId) { mutableSetOf() }
-                attempted += failedSource
-                if (attempted.size >= 5) {
+                val itemIndex = controller.currentMediaItemIndex
+                if (failedSource.isBlank()) return
+                val excludedSources = fallbackTracker.recordFailure(mediaId, itemIndex, failedSource)
+                if (fallbackTracker.hasReachedLimit(mediaId, itemIndex)) {
                     Toast.makeText(context, "No other playable provider is available for this track.", Toast.LENGTH_LONG).show()
                     return
                 }
+                if (!fallbackTracker.beginResolution(mediaId, itemIndex)) return
                 val position = controller.currentPosition.coerceAtLeast(0L)
-                val itemIndex = controller.currentMediaItemIndex
-                val excludedSources = attempted.toSet()
-                fallbackInProgress += mediaId
                 playbackScope.launch {
                     try {
                         val alternative = withContext(Dispatchers.IO) {
@@ -442,7 +432,7 @@ fun HexarhythmApp() {
                     } catch (failure: Exception) {
                         Toast.makeText(context, failure.message ?: "Could not switch audio providers.", Toast.LENGTH_LONG).show()
                     } finally {
-                        fallbackInProgress.remove(mediaId)
+                        fallbackTracker.finishResolution(mediaId, itemIndex)
                     }
                 }
             }
