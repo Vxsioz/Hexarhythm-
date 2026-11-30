@@ -115,6 +115,18 @@ object ExtensionManager {
             limitation = "Available playback features depend on Spotify's current API access and account eligibility."
         ),
         ExtensionManifest(
+            id = "soundcloud",
+            name = "SoundCloud",
+            version = "1.0.0",
+            description = "Public SoundCloud catalogue discovery using the official API when app credentials and usage approval are available.",
+            kind = ExtensionKind.MUSIC_SERVICE,
+            capabilities = setOf(ExtensionCapability.CATALOG_SEARCH),
+            permissions = setOf(ExtensionPermission.NETWORK),
+            integrationState = ExtensionIntegrationState.REQUIRES_OFFICIAL_API,
+            isOfficialService = true,
+            limitation = "Not connected yet. SoundCloud requires an Artist Pro subscription to register API credentials. Public-resource Client Credentials can avoid listener sign-in, but the client secret must stay on a trusted backend; API Terms restrict commercial use and require approval of the intended use. No stream or playback capability is advertised until authorized and implemented."
+        ),
+        ExtensionManifest(
             id = "apple_music",
             name = "Apple Music",
             version = "1.0.0",

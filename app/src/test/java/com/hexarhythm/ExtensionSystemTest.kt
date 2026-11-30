@@ -39,6 +39,16 @@ class ExtensionSystemTest {
     }
 
     @Test
+    fun soundcloudIsNotAdvertisedAsPlayableBeforeOfficialApiApproval() {
+        val soundcloud = ExtensionManager.find("soundcloud")!!
+        assertEquals(ExtensionIntegrationState.REQUIRES_OFFICIAL_API, soundcloud.integrationState)
+        assertTrue(ExtensionCapability.CATALOG_SEARCH in soundcloud.capabilities)
+        assertTrue(ExtensionCapability.AUDIO_STREAM !in soundcloud.capabilities)
+        assertTrue(soundcloud.limitation.orEmpty().contains("Artist Pro"))
+        assertTrue(soundcloud.limitation.orEmpty().contains("trusted backend"))
+    }
+
+    @Test
     fun serviceCapabilitiesAreExplicit() {
         val youtube = ExtensionManager.find("youtube_music")!!
         val apple = ExtensionManager.find("apple_music")!!
