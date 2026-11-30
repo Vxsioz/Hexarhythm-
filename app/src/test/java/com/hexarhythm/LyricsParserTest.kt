@@ -172,6 +172,21 @@ class LyricsParserTest {
     }
 
     @Test
+    fun findsActiveWordUsingPlaybackPosition() {
+        val words = listOf(
+            LyricWord(1200L, "Hello"),
+            LyricWord(1600L, "there"),
+            LyricWord(2400L, "friend")
+        )
+
+        assertEquals(-1, LyricsRepository.findActiveWordIndex(words, 1199L))
+        assertEquals(0, LyricsRepository.findActiveWordIndex(words, 1200L))
+        assertEquals(1, LyricsRepository.findActiveWordIndex(words, 2399L))
+        assertEquals(2, LyricsRepository.findActiveWordIndex(words, 5000L))
+        assertEquals(-1, LyricsRepository.findActiveWordIndex(emptyList(), 5000L))
+    }
+
+    @Test
     fun findsActiveLyricLineUsingPlaybackPosition() {
         val lines = listOf(
             LyricLine(1000L, "First"),
