@@ -704,7 +704,7 @@ fun HexarhythmApp() {
                             Text("TRENDING RIGHT NOW", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, modifier = Modifier.padding(start = 22.dp, top = 14.dp, bottom = 4.dp))
                             LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
                                 items(trendingTracks, key = { it.id }) { track ->
-                                    TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
+                                    TrackRow(track, favorites.any { it.identityKey == track.identityKey }, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
                                 }
                             }
                         } else {
@@ -714,7 +714,7 @@ fun HexarhythmApp() {
                                 displayedSearchTracks.isEmpty() -> Text(if (query.trim().length < 2) "Type at least two characters to search online, or try a local track title." else "No matching tracks. Try another search.", color = Muted, modifier = Modifier.padding(22.dp))
                                 else -> LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
                                     items(displayedSearchTracks, key = { it.id }) { track ->
-                                        TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
+                                        TrackRow(track, favorites.any { it.identityKey == track.identityKey }, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
                                     }
                                 }
                             }
@@ -888,7 +888,7 @@ fun HexarhythmApp() {
                         CommunityUploadScreen(
                             onPlay = { track -> playTrack(track) },
                             onFavorite = { track -> toggleFavorite(track) },
-                            isFavorite = { track -> favorites.any { it.id == track.id } }
+                            isFavorite = { track -> favorites.any { it.identityKey == track.identityKey } }
                         )
                     }
                 }
@@ -993,7 +993,7 @@ fun HexarhythmApp() {
                                                 Text(track.artist + " · On this device", color = Muted, fontSize = 11.sp, maxLines = 1)
                                                 Text(formatStorageSize(LocalMusicStore.fileSize(track)), color = Muted, fontSize = 10.sp)
                                             }
-                                            IconBtn(if (favorites.any { it.id == track.id }) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorite", tint = if (favorites.any { it.id == track.id }) Violet else Muted, iconSize = 22.dp, boxSize = 40.dp) { toggleFavorite(track) }
+                                            IconBtn(if (favorites.any { it.identityKey == track.identityKey }) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorite", tint = if (favorites.any { it.identityKey == track.identityKey }) Violet else Muted, iconSize = 22.dp, boxSize = 40.dp) { toggleFavorite(track) }
                                             IconBtn(Icons.Rounded.PlaylistAdd, "Add to queue", tint = Muted, iconSize = 24.dp, boxSize = 40.dp) { addToQueue(track) }
                                             IconBtn(Icons.Rounded.Close, "Delete import", tint = Muted, iconSize = 20.dp, boxSize = 40.dp) {
                                                 LocalMusicStore.delete(context, track)
@@ -1006,13 +1006,13 @@ fun HexarhythmApp() {
                                         }
                                         playlist != null -> Row(verticalAlignment = Alignment.CenterVertically) {
                                             Box(Modifier.weight(1f)) {
-                                                TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track, detailTracks) }, { toggleFavorite(track) }, { addToQueue(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
+                                                TrackRow(track, favorites.any { it.identityKey == track.identityKey }, { playTrack(track, detailTracks) }, { toggleFavorite(track) }, { addToQueue(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
                                             }
                                             IconBtn(Icons.Rounded.Close, "Remove from playlist", tint = Muted, iconSize = 20.dp, boxSize = 36.dp) {
                                                 savePlaylists(playlists.map { pl -> if (pl.id == playlist.id) pl.copy(tracks = pl.tracks.filterNot { it.id == track.id }) else pl })
                                             }
                                         }
-                                        else -> TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
+                                        else -> TrackRow(track, favorites.any { it.identityKey == track.identityKey }, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
                                     }
                                     }
                                 }
@@ -1468,7 +1468,7 @@ fun HexarhythmApp() {
                                         Text(info, color = Color(0xFFC5A5FF), fontSize = 10.sp, letterSpacing = 0.6.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
                                     }
                                 }
-                                FavoriteGlowButton(favorites.any { it.id == track.id }) {
+                                FavoriteGlowButton(favorites.any { it.identityKey == track.identityKey }) {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                     toggleFavorite(track)
                                 }
@@ -1657,7 +1657,7 @@ fun HexarhythmApp() {
                                 Text(track.artist, color = Muted, fontSize = 13.sp, maxLines = 1)
                             }
                         }
-                        val isFav = favorites.any { it.id == track.id }
+                        val isFav = favorites.any { it.identityKey == track.identityKey }
                         (buildList<Pair<String, () -> Unit>> {
                             if (track.streamUrl.isNotBlank()) {
                                 add("Add to queue" to { addToQueue(track) })
