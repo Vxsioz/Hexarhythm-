@@ -101,8 +101,10 @@ class ProviderRuntimeTest {
         ProviderRuntime.fetcher = FakeFetcher(mapOf("first.example" to { json }, "second.example" to { json }))
         ProviderRuntime.refresh(listOf(installed(first), installed(second)))
         val result = ProviderRuntime.search("hello world")
-        assertEquals(1, result.tracks.size)
+        assertEquals(2, result.tracks.size)
         assertEquals("ext:first:1", result.tracks[0].id)
+        assertEquals("ext:second:1", result.tracks[1].id)
+        assertTrue(result.tracks.map { it.providerKey }.distinct().size == 2)
         assertTrue(result.failures.isEmpty())
     }
 
