@@ -143,6 +143,8 @@ object LyricsRepository {
 
     internal fun parseLrc(source: String): List<LyricLine> {
         val pattern = Regex("\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?\\]")
+        val offset = Regex("(?im)^\\s*\\[offset:([+-]?\\d+)\\]\\s*$")
+            .find(source)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
         return source.lines().flatMap { line ->
             val matches = pattern.findAll(line).toList()
             if (matches.isEmpty()) emptyList()
@@ -154,7 +156,8 @@ object LyricsRepository {
                     val seconds = match.groupValues[2].toLong()
                     if (seconds !in 0L..59L) return@mapNotNull null
                     val fraction = match.groupValues[3].padEnd(3, '0').take(3).ifBlank { "000" }.toLong()
-                    LyricLine((minutes * 60 + seconds) * 1000 + fraction, text)
+                    val timestamp = (minutes * 60 + seconds) * 1000 + fraction + offset
+                    LyricLine(timestamp.coerceAtLeast(0L), text)
                 }
             }
         }.sortedBy { it.timestampMs }
