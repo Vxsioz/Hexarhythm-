@@ -80,6 +80,7 @@ data class ThirdPartyExtensionPackage(
         if (apiVersion < 1) return "Invalid provider API version."
         if (apiVersion > ProviderRuntime.API_VERSION) return "This provider needs a newer version of Hexarhythm."
         if (staticTracks.size > 40) return "A provider can declare at most 40 static streams."
+        if (staticTracks.isNotEmpty() && ExtensionCapability.AUDIO_STREAM !in capabilities) return "Static streams require the audio-stream capability."
         if (staticTracks.any { track ->
                 !track.id.matches(Regex("[A-Za-z0-9_-]{1,64}")) || track.title.isBlank() || track.title.length > 200 ||
                     track.artist.isBlank() || track.artist.length > 200 || track.genre.length > 80 ||
