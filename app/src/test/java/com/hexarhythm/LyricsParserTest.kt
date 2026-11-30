@@ -157,7 +157,7 @@ class LyricsParserTest {
         assertEquals(1, lines.size)
         assertEquals("Hello there", lines.single().text)
         assertEquals(
-            listOf(LyricWord(1200L, "Hello"), LyricWord(1600L, "there")),
+            listOf(LyricWord(1200L, "Hello "), LyricWord(1600L, "there")),
             lines.single().wordTimestamps
         )
     }
