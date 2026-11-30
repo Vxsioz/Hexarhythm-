@@ -123,6 +123,20 @@ class LyricsParserTest {
     }
 
     @Test
+    fun matchesCanonicallyEquivalentUnicodeNames() {
+        assertTrue(
+            LyricsRepository.isCompatibleSearchResult(
+                "Café", "Beyoncé", "Cafe\u0301", "Beyonce\u0301"
+            )
+        )
+        assertTrue(
+            LyricsRepository.isCompatibleSearchResult(
+                "ＡＢＣ", "Ａｒｔｉｓｔ", "ABC", "Artist"
+            )
+        )
+    }
+
+    @Test
     fun sortsLinesByTimestamp() {
         val lines = LyricsRepository.parseLrc(
             "[00:05.00]Later\n[00:02.00]Earlier"
