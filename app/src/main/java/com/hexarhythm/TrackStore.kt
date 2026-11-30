@@ -50,7 +50,7 @@ object TrackStore {
     }
 
     fun addRecent(context: Context, track: Track) {
-        val tracks = (listOf(track) + loadRecentTracks(context).filterNot { it.id == track.id }).take(50)
+        val tracks = (listOf(track) + loadRecentTracks(context).filterNot { it.identityKey == track.identityKey }).take(50)
         val array = JSONArray()
         tracks.forEach { item ->
             array.put(JSONObject().apply {
