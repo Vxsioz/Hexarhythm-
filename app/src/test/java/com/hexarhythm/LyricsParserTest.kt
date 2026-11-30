@@ -147,6 +147,30 @@ class LyricsParserTest {
         assertEquals("Hello there", lines.single().text)
     }
 
+
+    @Test
+    fun preservesEnhancedLrcWordTimestampsAndTextSegments() {
+        val lines = LyricsRepository.parseLrc(
+            "[00:01.00]<00:01.20>Hello <00:01.60>there"
+        )
+
+        assertEquals(1, lines.size)
+        assertEquals("Hello there", lines.single().text)
+        assertEquals(
+            listOf(LyricWord(1200L, "Hello"), LyricWord(1600L, "there")),
+            lines.single().wordTimestamps
+        )
+    }
+
+    @Test
+    fun appliesGlobalOffsetToEnhancedWordTimestamps() {
+        val lines = LyricsRepository.parseLrc(
+            "[offset:100][00:01.00]<00:01.20>Word"
+        )
+
+        assertEquals(listOf(LyricWord(1300L, "Word")), lines.single().wordTimestamps)
+    }
+
     @Test
     fun findsActiveLyricLineUsingPlaybackPosition() {
         val lines = listOf(
