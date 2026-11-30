@@ -60,7 +60,8 @@ object InternetArchiveRepository {
             streamUrl = "https://archive.org/download/$identifier/$encodedPath",
             source = "Internet Archive",
             externalUrl = "https://archive.org/details/$identifier",
-            album = metadata.optString("album")
+            album = metadata.optString("album"),
+            licenseUrl = metadata.optString("licenseurl").takeIf { it.isNotBlank() }
         )
     }
 

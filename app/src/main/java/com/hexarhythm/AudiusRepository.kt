@@ -19,7 +19,9 @@ data class Track(
     val externalUrl: String? = null,
     val isPreview: Boolean = false,
     val album: String = "",
-    val isrc: String? = null
+    val isrc: String? = null,
+    /** Original license declaration supplied by the playback provider, when available. */
+    val licenseUrl: String? = null
 ) {
     /** Stable identity across catalogue providers; never depends on a temporary stream URL. */
     val identityKey: String

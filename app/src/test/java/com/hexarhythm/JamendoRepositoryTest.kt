@@ -27,6 +27,7 @@ class JamendoRepositoryTest {
         assertEquals("jamendo:12345", track.id)
         assertEquals("Open Song", track.title)
         assertEquals(210, track.durationSeconds)
+        assertEquals("https://creativecommons.org/licenses/by/4.0/", track.licenseUrl)
         assertEquals("Open Album", track.album)
         assertTrue(PlaybackPolicy.isEligible(track))
     }

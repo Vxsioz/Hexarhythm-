@@ -40,6 +40,7 @@ class InternetArchiveRepositoryTest {
         assertEquals(185, track.durationSeconds)
         assertTrue(track.streamUrl.startsWith("https://archive.org/download/open-song-123/"))
         assertEquals("https://archive.org/details/open-song-123", track.externalUrl)
+        assertEquals("https://creativecommons.org/licenses/by/4.0/", track.licenseUrl)
     }
 
     @Test

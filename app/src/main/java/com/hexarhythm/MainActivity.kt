@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 import androidx.compose.foundation.shape.CircleShape
@@ -2056,6 +2057,17 @@ private fun DiscoveryTrackCard(track: Track, onClick: () -> Unit, onLongClick: (
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TrackRow(track: Track, isFavorite: Boolean, onClick: () -> Unit, onFavorite: () -> Unit, onQueue: () -> Unit, onLongClick: (() -> Unit)? = null) {
+    val uriHandler = LocalUriHandler.current
+    val licenseUrl = track.licenseUrl?.takeIf { it.startsWith("https://creativecommons.org/") }
+    val licenseLabel = licenseUrl?.let { url ->
+        when {
+            url.contains("/publicdomain/zero/") -> "CC0 1.0 · Public Domain Dedication"
+            url.contains("/publicdomain/mark/") -> "Public Domain Mark 1.0"
+            url.contains("/licenses/by-sa/") -> "CC BY-SA · Attribution-ShareAlike"
+            url.contains("/licenses/by/") -> "CC BY · Attribution"
+            else -> "Creative Commons license"
+        }
+    }
     Row(
         modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -2090,6 +2102,15 @@ fun TrackRow(track: Track, isFavorite: Boolean, onClick: () -> Unit, onFavorite:
                 fontSize = 12.sp,
                 maxLines = 1
             )
+            if (licenseUrl != null && licenseLabel != null) {
+                Text(
+                    "LICENSE · $licenseLabel",
+                    color = Violet,
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                    modifier = Modifier.clickable { runCatching { uriHandler.openUri(licenseUrl) } }
+                )
+            }
         }
         IconBtn(if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorite", tint = if (isFavorite) Violet else Muted, iconSize = 22.dp, boxSize = 40.dp, onClick = onFavorite)
         IconBtn(Icons.Rounded.PlaylistAdd, "Find a playable source and add to queue", tint = Muted, iconSize = 24.dp, boxSize = 40.dp, onClick = onQueue)

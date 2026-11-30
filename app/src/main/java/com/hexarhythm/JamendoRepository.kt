@@ -80,7 +80,8 @@ object JamendoRepository {
         val external = item.optString("shareurl").takeIf { isPublicHttpsUrl(it) }
         return Track("jamendo:$id", title, artist, item.optString("musicinfo"), artwork,
             duration, stream, "Jamendo", external, false, item.optString("album_name"),
-            item.optString("isrc").takeIf { it.isNotBlank() })
+            item.optString("isrc").takeIf { it.isNotBlank() },
+            item.optString("license_ccurl").takeIf { it.isNotBlank() })
     }
 
     internal fun isPermittedLicense(value: String): Boolean {
