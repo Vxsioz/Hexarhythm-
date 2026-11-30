@@ -88,6 +88,19 @@ class LyricsParserTest {
         )
     }
 
+
+    @Test
+    fun rejectsLyricsForRecordingsWithVeryDifferentDurations() {
+        assertTrue(!LyricsRepository.isCompatibleDuration(210.0, 260.0))
+        assertTrue(LyricsRepository.isCompatibleDuration(210.0, 220.0))
+    }
+
+    @Test
+    fun allowsDurationMatchingWhenOneDurationIsUnavailable() {
+        assertTrue(LyricsRepository.isCompatibleDuration(0.0, 245.0))
+        assertTrue(LyricsRepository.isCompatibleDuration(245.0, -1.0))
+    }
+
     @Test
     fun sortsLinesByTimestamp() {
         val lines = LyricsRepository.parseLrc(
