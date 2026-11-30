@@ -34,6 +34,30 @@ class TrackMatcherTest {
         assertEquals("Exact", ranked.first().track.source)
         assertEquals(100, ranked.first().score)
     }
+    @Test fun closerDurationRanksAheadOfLessAccurateRecording() {
+        val target = track(duration = 240)
+        val farther = track(source = "Farther", duration = 250)
+        val closer = track(source = "Closer", duration = 241)
+
+        assertEquals("Closer", TrackMatcher.rank(target, listOf(farther, closer)).first().track.source)
+    }
+
+    @Test fun matchingAlbumImprovesAnOtherwiseEqualProviderMatch() {
+        val target = track(album = "Target Album")
+        val otherAlbum = track(source = "Other album", album = "Different Album")
+        val sameAlbum = track(source = "Same album", album = "Target Album")
+
+        assertEquals("Same album", TrackMatcher.rank(target, listOf(otherAlbum, sameAlbum)).first().track.source)
+    }
+
+    @Test fun rankingUsesStableProviderIdentityForTies() {
+        val target = track()
+        val second = track(source = "Provider").copy(id = "ext:z_provider:track")
+        val first = track(source = "Provider").copy(id = "ext:a_provider:track")
+
+        assertEquals("ext:a_provider:track", TrackMatcher.rank(target, listOf(second, first)).first().track.id)
+    }
+
     @Test fun alternateProviderRankingExcludesFailedSource() {
         val target = track()
         val ranked = TrackMatcher.rankAlternatives(target,

@@ -3,6 +3,7 @@ package com.hexarhythm
 import java.text.Normalizer
 import java.util.Locale
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /** Conservative cross-catalogue matching. Metadata matches never grant playback rights. */
 object TrackMatcher {
@@ -10,7 +11,11 @@ object TrackMatcher {
 
     fun rank(target: Track, candidates: Iterable<Track>): List<Match> =
         candidates.mapNotNull { candidate -> score(target, candidate)?.let { Match(candidate, it) } }
-            .sortedWith(compareByDescending<Match> { it.score }.thenBy { it.track.source.lowercase(Locale.ROOT) })
+            .sortedWith(
+                compareByDescending<Match> { it.score }
+                    .thenBy { it.track.providerKey }
+                    .thenBy { it.track.id }
+            )
 
     fun rankAlternatives(target: Track, candidates: Iterable<Track>, excludedSources: Set<String>): List<Match> {
         val excluded = excludedSources.map { it.trim().lowercase(Locale.ROOT) }.toSet()
@@ -33,9 +38,16 @@ object TrackMatcher {
             val tolerance = max(12, (max(target.durationSeconds, candidate.durationSeconds) * 0.05).toInt())
             if (difference > tolerance) return null
         }
-        val durationBonus = if (target.durationSeconds > 0 && candidate.durationSeconds > 0) 3 else 0
-        val albumBonus = if (normalize(target.album).isNotBlank() && normalize(target.album) == normalize(candidate.album)) 2 else 0
-        return (90 + durationBonus + albumBonus).coerceAtMost(99)
+        val titleBonus = (titleScore * 3).roundToInt()
+        val artistBonus = (artistScore * 2).roundToInt()
+        val durationBonus = if (target.durationSeconds > 0 && candidate.durationSeconds > 0) {
+            val difference = kotlin.math.abs(target.durationSeconds - candidate.durationSeconds)
+            val tolerance = max(12, (max(target.durationSeconds, candidate.durationSeconds) * 0.05).toInt())
+            (3.0 * (1.0 - difference.toDouble() / tolerance.coerceAtLeast(1))).coerceIn(0.0, 3.0).roundToInt()
+        } else 0
+        val albumBonus = if (normalize(target.album).isNotBlank() && normalize(target.album) == normalize(candidate.album)) 1 else 0
+        val isrcBonus = if (targetIsrc == null && candidateIsrc != null) 1 else 0
+        return (90 + titleBonus + artistBonus + durationBonus + albumBonus + isrcBonus).coerceAtMost(99)
     }
 
     internal fun normalize(value: String): String =
