@@ -29,7 +29,7 @@ class NetworkSecurityTest {
             "0.0.0.0", "0.1.2.3", "10.0.0.1", "127.0.0.1", "127.255.255.254", "169.254.169.254",
             "172.16.0.1", "172.31.255.255", "192.168.0.1", "100.64.0.1", "100.127.255.255",
             "192.0.0.5", "192.0.2.10", "198.18.0.1", "198.19.255.255", "198.51.100.7", "203.0.113.9",
-            "224.0.0.1", "239.255.255.255", "240.0.0.1", "255.255.255.255"
+            "192.88.99.1", "224.0.0.1", "239.255.255.255", "240.0.0.1", "255.255.255.255"
         ).forEach { assertFalse(it, NetworkSecurity.isPublicAddress(v4(it))) }
     }
 
@@ -44,6 +44,8 @@ class NetworkSecurityTest {
         assertFalse(NetworkSecurity.isPublicAddress(v6(0xff02, 0, 0, 0, 0, 0, 0, 1)))     // multicast
         assertFalse(NetworkSecurity.isPublicAddress(v6(0x2001, 0x0db8, 0, 0, 0, 0, 0, 1))) // documentation
         assertFalse(NetworkSecurity.isPublicAddress(v6(0x2001, 0x0000, 0, 0, 0, 0, 0, 1))) // Teredo
+        assertFalse(NetworkSecurity.isPublicAddress(v6(0x2001, 0x0020, 0, 0, 0, 0, 0, 1))) // ORCHID v2
+        assertFalse(NetworkSecurity.isPublicAddress(v6(0x4000, 0, 0, 0, 0, 0, 0, 1))) // outside global unicast
     }
 
     @Test

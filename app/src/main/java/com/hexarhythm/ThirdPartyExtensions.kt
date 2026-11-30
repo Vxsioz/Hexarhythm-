@@ -30,9 +30,16 @@ data class ThirdPartyExtensionPackage(
     /** Provider API version this package was written for. */
     val apiVersion: Int = 1
 ) {
-    private fun badRelativePath(path: String) =
-        path.isBlank() || path.startsWith("/") || path.contains("..") || path.contains("://") ||
-            path.contains('?') || path.contains('#')
+    private fun badRelativePath(path: String): Boolean {
+        if (path.isBlank() || path.length > 160 || path.startsWith("/") || path.contains("://") ||
+            path.contains('?') || path.contains('#') || path.contains(92.toChar())
+        ) return true
+        return path.split('/').any { it.isBlank() || it == "." || it == ".." } ||
+            !path.matches(Regex("[A-Za-z0-9._~/-]+"))
+    }
+
+    private fun validFieldName(value: String): Boolean =
+        value.length in 1..64 && value.matches(Regex("[A-Za-z0-9_-]+"))
 
     fun validate(): String? {
         if (!id.matches(Regex("[a-z0-9][a-z0-9_.-]{2,63}"))) return "Invalid extension ID."
@@ -53,17 +60,20 @@ data class ThirdPartyExtensionPackage(
         }
 
         if (searchPath != null) {
-            if (searchPath.startsWith("/") || searchPath.contains("..") ||
-                searchPath.contains("://") || searchQueryParameter.isNullOrBlank()) {
-                return "Search must use a relative endpoint and a query parameter."
+            if (badRelativePath(searchPath) || searchQueryParameter.isNullOrBlank() ||
+                !searchQueryParameter.matches(Regex("[A-Za-z0-9_.-]{1,64}"))) {
+                return "Search must use a safe relative endpoint and a valid query parameter."
             }
         } else if (searchQueryParameter != null) {
             return "A search query parameter requires a search endpoint."
         }
 
-        if (trendingPath != null && badRelativePath(trendingPath)) return "Trending must use a relative endpoint."
-        if (lyricsPath != null && badRelativePath(lyricsPath)) return "Lyrics must use a relative endpoint."
+        if (trendingPath != null && badRelativePath(trendingPath)) return "Trending must use a safe relative endpoint."
+        if (lyricsPath != null && badRelativePath(lyricsPath)) return "Lyrics must use a safe relative endpoint."
         if (resultsPath.length > 64 || !resultsPath.matches(Regex("[A-Za-z0-9_.]*"))) return "Invalid results path."
+        val fieldNames = listOf(fields.id, fields.title, fields.artist, fields.artwork, fields.stream,
+            fields.duration, fields.genre, fields.lyrics)
+        if (fieldNames.any { !validFieldName(it) }) return "Provider response field names must be simple JSON keys."
         if (apiVersion < 1) return "Invalid provider API version."
         if (apiVersion > ProviderRuntime.API_VERSION) return "This provider needs a newer version of Hexarhythm."
 

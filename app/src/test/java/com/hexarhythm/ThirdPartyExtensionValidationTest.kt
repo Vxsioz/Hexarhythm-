@@ -53,6 +53,23 @@ class ThirdPartyExtensionValidationTest {
     }
 
     @Test
+    fun rejectsUnsafeSearchPathsAndQueryParameters() {
+        assertNotNull(validPackage().copy(searchPath = "search?admin=true").validate())
+        assertNotNull(validPackage().copy(searchPath = "search#fragment").validate())
+        assertNotNull(validPackage().copy(searchPath = "search//nested").validate())
+        assertNotNull(validPackage().copy(searchPath = "search", searchQueryParameter = "q&admin").validate())
+        assertNotNull(validPackage().copy(trendingPath = "v1/../private").validate())
+        assertNotNull(validPackage().copy(lyricsPath = "v1/%2e%2e/private").validate())
+    }
+
+    @Test
+    fun rejectsNonSimpleResponseFieldNames() {
+        assertNotNull(validPackage().copy(fields = ProviderFieldMap(title = "title.name")).validate())
+        assertNotNull(validPackage().copy(fields = ProviderFieldMap(stream = "stream?url")).validate())
+        assertNull(validPackage().copy(fields = ProviderFieldMap(title = "track_title")).validate())
+    }
+
+    @Test
     fun requiresVersionAndNetworkPermission() {
         assertNotNull(validPackage().copy(version = "latest").validate())
         assertNotNull(validPackage().copy(permissions = emptySet()).validate())
