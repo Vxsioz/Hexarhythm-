@@ -35,7 +35,7 @@ class ExtensionSystemTest {
         assertTrue(ExtensionCapability.AUDIO_STREAM in archive.capabilities)
         assertTrue(archive.description.contains("sign-up is not required"))
         assertTrue(archive.limitation.orEmpty().contains("CC BY-SA"))
-        assertTrue(archive.limitation.orEmpty().contains("device validation"))
+        assertTrue(archive.limitation.orEmpty().contains("live stream and playback validation"))
     }
 
     @Test
