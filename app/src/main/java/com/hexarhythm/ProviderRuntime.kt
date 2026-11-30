@@ -213,38 +213,10 @@ object ProviderRuntime {
 internal fun isPublicHttpsUrl(value: String): Boolean {
     if (value.isBlank() || value.length > 2048) return false
     val uri = runCatching { URI(value) }.getOrNull() ?: return false
-    val host = uri.host?.lowercase() ?: return false
     if (uri.scheme != "https" || uri.userInfo != null) return false
-    return !(host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
-        host.startsWith("127.") || host == "0.0.0.0" || host.startsWith("10.") ||
-        host.startsWith("192.168.") || host.startsWith("169.254.") ||
-        host.matches(Regex("172\\.(1[6-9]|2[0-9]|3[01])\\..*")))
+    return NetworkSecurity.hostIsAcceptable(uri.host)
 }
 
 private object NetworkFetcher : ProviderRuntime.Fetcher {
-    override suspend fun get(url: String): String = withContext(Dispatchers.IO) {
-        val connection = URL(url).openConnection() as HttpURLConnection
-        try {
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = 5_000
-            connection.readTimeout = 5_000
-            connection.setRequestProperty("Accept", "application/json")
-            connection.setRequestProperty("User-Agent", "Hexarhythm")
-            val code = connection.responseCode
-            if (code != 200) throw IOException("Provider responded with HTTP $code")
-            connection.inputStream.use { input ->
-                val out = ByteArrayOutputStream()
-                val chunk = ByteArray(8192)
-                while (true) {
-                    val read = input.read(chunk)
-                    if (read < 0) break
-                    out.write(chunk, 0, read)
-                    if (out.size() > ProviderRuntime.MAX_BYTES) throw IOException("Provider response is too large")
-                }
-                out.toString("UTF-8")
-            }
-        } finally {
-            connection.disconnect()
-        }
-    }
+    override suspend fun get(url: String): String = SecureHttp.default.execute(SecureHttp.getRequest(url))
 }

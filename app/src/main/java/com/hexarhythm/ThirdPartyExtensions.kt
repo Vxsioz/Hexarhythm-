@@ -48,9 +48,7 @@ data class ThirdPartyExtensionPackage(
         if (uri.scheme != "https" || uri.userInfo != null || uri.query != null || uri.fragment != null) {
             return "Provider endpoints must use HTTPS without credentials, query strings, or fragments."
         }
-        if (host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
-            host == "127.0.0.1" || host == "0.0.0.0" || host.startsWith("10.") ||
-            host.startsWith("192.168.") || host.matches(Regex("172\\.(1[6-9]|2[0-9]|3[01])\\..*"))) {
+        if (!NetworkSecurity.hostIsAcceptable(host)) {
             return "Private and local network hosts are not allowed."
         }
 
