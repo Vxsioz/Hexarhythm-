@@ -32,7 +32,8 @@ data class ThirdPartyExtensionPackage(
     val adFree: Boolean = false,
     val accountRequired: Boolean = true,
     val staticTracks: List<ProviderStaticTrack> = emptyList(),
-    val searchLimit: Int = 40
+    val searchLimit: Int = 40,
+    val searchLimitParameter: String? = null
 ) {
     private fun badRelativePath(path: String): Boolean {
         if (path.isBlank() || path.length > 160 || path.startsWith("/") || path.contains("://") ||
@@ -81,6 +82,7 @@ data class ThirdPartyExtensionPackage(
         if (apiVersion < 1) return "Invalid provider API version."
         if (apiVersion > ProviderRuntime.API_VERSION) return "This provider needs a newer version of Hexarhythm."
         if (searchLimit !in 1..100) return "Search result limit must be between 1 and 100."
+        if (searchLimitParameter != null && (searchPath == null || !searchLimitParameter.matches(Regex("[A-Za-z0-9_.-]{1,64}")))) return "Invalid search limit parameter."
         if (staticTracks.size > 40) return "A provider can declare at most 40 static streams."
         if (staticTracks.isNotEmpty() && ExtensionCapability.AUDIO_STREAM !in capabilities) return "Static streams require the audio-stream capability."
         if (staticTracks.any { track ->
@@ -124,6 +126,7 @@ data class ThirdPartyExtensionPackage(
         put("adFree", adFree)
         put("accountRequired", accountRequired)
         put("searchLimit", searchLimit)
+        put("searchLimitParameter", searchLimitParameter)
         put("staticTracks", JSONArray().apply { staticTracks.forEach { track -> put(JSONObject().apply {
             put("id", track.id); put("title", track.title); put("artist", track.artist)
             put("genre", track.genre); put("streamUrl", track.streamUrl); put("artworkUrl", track.artworkUrl)
@@ -170,6 +173,7 @@ data class ThirdPartyExtensionPackage(
                 adFree = json.optBoolean("adFree", false),
                 accountRequired = json.optBoolean("accountRequired", true),
                 searchLimit = json.optInt("searchLimit", 40).coerceIn(1, 100),
+                searchLimitParameter = json.optString("searchLimitParameter").takeIf { it.isNotBlank() && it != "null" },
                 staticTracks = json.optJSONArray("staticTracks")?.let { array -> (0 until array.length()).mapNotNull { index ->
                     array.optJSONObject(index)?.let { item -> ProviderStaticTrack(
                         id = item.optString("id"), title = item.optString("title"), artist = item.optString("artist"),
