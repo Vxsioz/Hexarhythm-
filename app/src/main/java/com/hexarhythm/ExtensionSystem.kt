@@ -64,7 +64,8 @@ object ExtensionManager {
     private const val PREFERENCES = "hexarhythm_extensions"
     private const val ENABLED_KEY = "enabled_extension_ids"
     private const val ORDER_KEY = "extension_order"
-    @Volatile private var activeIds: Set<String> = setOf("local_files", "audius", "internet_archive", "apple_music", "community_uploads", "jamendo")
+    private val defaultEnabledIds = setOf("local_files", "audius", "internet_archive", "apple_music", "community_uploads", "jamendo")
+    @Volatile private var activeIds: Set<String> = defaultEnabledIds
 
     fun initialize(context: Context) {
         val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
@@ -167,8 +168,9 @@ object ExtensionManager {
                 ExtensionCapability.AUDIO_STREAM
             ),
             permissions = setOf(ExtensionPermission.NETWORK),
-            integrationState = ExtensionIntegrationState.READY,
-            isOfficialService = true
+            integrationState = ExtensionIntegrationState.PARTIAL,
+            isOfficialService = true,
+            limitation = "Search and stream endpoints are integrated, but live provider availability, stream expiry and full-track playback still require device validation."
         ),
         ExtensionManifest(
             id = "jamendo",
@@ -190,8 +192,8 @@ object ExtensionManager {
             kind = ExtensionKind.MUSIC_SERVICE,
             capabilities = setOf(ExtensionCapability.CATALOG_SEARCH, ExtensionCapability.AUDIO_STREAM),
             permissions = setOf(ExtensionPermission.NETWORK),
-            integrationState = ExtensionIntegrationState.READY,
-            limitation = "Only items with an explicit Public Domain, CC0, CC BY or CC BY-SA declaration are listed. Rights metadata is supplied by uploaders and should be checked on the item page."
+            integrationState = ExtensionIntegrationState.PARTIAL,
+            limitation = "Only items with an explicit Public Domain, CC0, CC BY or CC BY-SA declaration are listed. Rights metadata is supplied by uploaders and should be checked on the item page; live stream and playback validation remains outstanding."
         ),
         ExtensionManifest(
             id = "community_uploads",
@@ -201,7 +203,8 @@ object ExtensionManager {
             kind = ExtensionKind.AUDIO_SOURCE,
             capabilities = setOf(ExtensionCapability.AUDIO_STREAM),
             permissions = setOf(ExtensionPermission.NETWORK),
-            integrationState = ExtensionIntegrationState.READY
+            integrationState = ExtensionIntegrationState.PARTIAL,
+            limitation = "Requires valid Supabase configuration and the community upload rights-attestation migration. Upload, playback and moderation need deployment testing."
         ),
         ExtensionManifest(
             id = "provider_extensions",
@@ -226,7 +229,7 @@ object ExtensionManager {
     fun enabledIds(context: Context): Set<String> {
         val stored = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
             .getStringSet(ENABLED_KEY, null)
-        return stored?.toSet() ?: setOf("local_files", "audius", "apple_music", "community_uploads", "jamendo")
+        return stored?.toSet() ?: defaultEnabledIds
     }
 
     fun isEnabled(context: Context, id: String): Boolean = id in enabledIds(context)

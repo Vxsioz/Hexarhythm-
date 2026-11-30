@@ -30,11 +30,12 @@ class ExtensionSystemTest {
     @Test
     fun internetArchiveIsAnAccountFreePlayableProviderWithRightsLimits() {
         val archive = ExtensionManager.find("internet_archive")!!
-        assertEquals(ExtensionIntegrationState.READY, archive.integrationState)
+        assertEquals(ExtensionIntegrationState.PARTIAL, archive.integrationState)
         assertTrue(ExtensionCapability.CATALOG_SEARCH in archive.capabilities)
         assertTrue(ExtensionCapability.AUDIO_STREAM in archive.capabilities)
         assertTrue(archive.description.contains("sign-up is not required"))
         assertTrue(archive.limitation.orEmpty().contains("CC BY-SA"))
+        assertTrue(archive.limitation.orEmpty().contains("device validation"))
     }
 
     @Test
