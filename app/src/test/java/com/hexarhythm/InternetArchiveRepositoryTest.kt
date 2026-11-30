@@ -65,6 +65,21 @@ class InternetArchiveRepositoryTest {
     }
 
     @Test
+    fun skipsPreviewOrUndurationedMp3WhenAFullAlternateFileExists() {
+        val item = JSONObject().put("metadata", JSONObject()
+            .put("title", "Archive Audio")
+            .put("licenseurl", "https://creativecommons.org/licenses/by/4.0/"))
+            .put("files", JSONArray()
+                .put(JSONObject().put("name", "preview.mp3").put("length", "30"))
+                .put(JSONObject().put("name", "unknown-length.mp3"))
+                .put(JSONObject().put("name", "full-song.ogg").put("length", "183.7")))
+        val track = InternetArchiveRepository.parseTrack("archive-audio", item)
+        assertNotNull(track)
+        assertEquals(183, track!!.durationSeconds)
+        assertTrue(track.streamUrl.endsWith("full-song.ogg"))
+    }
+
+    @Test
     fun skipsPrivateFilesAndChoosesAnAudioFile() {
         val item = JSONObject().put("metadata", JSONObject()
             .put("title", "Archive Audio")

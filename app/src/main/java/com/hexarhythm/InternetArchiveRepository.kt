@@ -39,17 +39,22 @@ object InternetArchiveRepository {
                 val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
                 file.optString("private") != "true" && ext in setOf("mp3", "ogg", "oga", "flac", "wav", "aac", "m4a")
             }
-            .sortedBy { if (it.optString("name").endsWith(".mp3", true)) 0 else 1 }
+            .mapNotNull { file ->
+                val duration = file.optString("length").toDoubleOrNull()
+                    ?.takeIf { it.isFinite() && it >= 60.0 }?.toInt() ?: return@mapNotNull null
+                file to duration
+            }
+            .sortedBy { if (it.first.optString("name").endsWith(".mp3", true)) 0 else 1 }
             .firstOrNull() ?: return null
-        val filename = audio.optString("name").takeIf { it.isNotBlank() } ?: return null
+        val audioFile = audio.first
+        val filename = audioFile.optString("name").takeIf { it.isNotBlank() } ?: return null
         val encodedPath = filename.split("/").joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
         val artist = when (val creator = metadata.opt("creator")) {
             is JSONArray -> (0 until creator.length()).map { creator.optString(it) }.filter { it.isNotBlank() }.joinToString(", ")
             null -> ""
             else -> creator.toString()
         }.ifBlank { "Internet Archive contributor" }
-        val duration = audio.optString("length").toDoubleOrNull()?.toInt()?.coerceAtLeast(0) ?: return null
-        if (duration < 60) return null
+        val duration = audio.second
         return Track(
             id = "ia:$identifier:$filename",
             title = metadata.optString("title").ifBlank { filename.substringAfterLast('/').substringBeforeLast('.') },
