@@ -209,6 +209,7 @@ fun HexarhythmApp() {
     val profileSearchScope = rememberCoroutineScope()
     var searchResults by remember { mutableStateOf<List<Track>>(emptyList()) }
     var mainstreamResults by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var unavailableResults by remember { mutableStateOf<List<UnavailableEntry>>(emptyList()) }
     var selectedTrack by remember { mutableStateOf<Track?>(null) }
     var resolvingTrackId by remember { mutableStateOf<String?>(null) }
     var playbackRequestId by remember { mutableStateOf(0L) }
@@ -343,6 +344,9 @@ fun HexarhythmApp() {
     }
 
     fun mediaItem(track: Track, playableSource: Track = track): MediaItem {
+        // Only eligible, full-length sources may reach the player; the queue keeps the catalogue identity.
+        val queueEntry = QueueEntry.of(track, playableSource)
+            ?: throw IllegalArgumentException("This song has no eligible full-length in-app source.")
         val metadata = androidx.media3.common.MediaMetadata.Builder()
             .setTitle(track.title)
             .setArtist(track.artist)
@@ -350,6 +354,7 @@ fun HexarhythmApp() {
             .setArtworkUri(track.artworkUrl?.let { android.net.Uri.parse(it) })
             .setExtras(android.os.Bundle().apply {
                 putString(TrackProviderIdentity.EXTRA_PROVIDER_KEY, playableSource.providerKey)
+                putString(TrackProviderIdentity.EXTRA_IDENTITY_KEY, queueEntry.identityKey)
             })
             .build()
         val playableUri = AudioSourceRegistry.resolve(playableSource)
@@ -419,7 +424,12 @@ fun HexarhythmApp() {
                 playbackScope.launch {
                     try {
                         val alternative = withContext(Dispatchers.IO) {
-                            CatalogRepository.findPlayableMatch(track, excludedSources)
+                            CatalogRepository.reResolve(
+                                track,
+                                excludedSources,
+                                item.localConfiguration?.uri?.toString(),
+                                refreshSameProvider = excludedSources.size <= 1
+                            )
                         }
                         val activeController = player
                         val activeItem = activeController?.currentMediaItem
@@ -534,9 +544,10 @@ fun HexarhythmApp() {
             searchError = null
             searchWarning = null
             val results = CatalogRepository.searchTracks(query)
-            searchResults = results.displayTracks
+            searchResults = results.playable
+            unavailableResults = results.unavailable
             mainstreamResults = emptyList()
-            if (searchResults.isEmpty() && mainstreamResults.isEmpty()) {
+            if (searchResults.isEmpty() && unavailableResults.isEmpty()) {
                 searchError = results.failureSummary ?: "No catalogue providers returned results."
             } else {
                 searchWarning = results.failureSummary
@@ -546,6 +557,7 @@ fun HexarhythmApp() {
             isSearching = false
         } else {
             searchResults = emptyList()
+            unavailableResults = emptyList()
             mainstreamResults = emptyList()
             searchError = null
             searchWarning = null
@@ -553,10 +565,8 @@ fun HexarhythmApp() {
         }
     }
 
-    suspend fun resolvePlaybackSource(track: Track): Track? {
-        if (AudioSourceRegistry.canPlay(track)) return track
-        return CatalogRepository.findPlayableMatch(track)
-    }
+    // Resolution verifies eligibility and reachability; it never falls back to an external app.
+    suspend fun resolvePlaybackSource(track: Track): Track? = CatalogRepository.findPlayableMatch(track)
 
     fun playTrack(track: Track, queueContext: List<Track>? = null) {
         if (resolvingTrackId == track.id) return
@@ -873,7 +883,7 @@ fun HexarhythmApp() {
                             when {
                                 isSearching -> Text("Finding tracks...", color = Muted, modifier = Modifier.padding(22.dp))
                                 searchError != null -> Text("Search unavailable: $searchError", color = Color(0xFFFF8A8A), modifier = Modifier.padding(22.dp))
-                                displayedSearchTracks.isEmpty() -> Text(if (query.trim().length < 2) "Type at least two characters to search online, or try a local track title." else "No matching tracks. Try another search.", color = Muted, modifier = Modifier.padding(22.dp))
+                                displayedSearchTracks.isEmpty() && unavailableResults.isEmpty() -> Text(if (query.trim().length < 2) "Type at least two characters to search online, or try a local track title." else "No matching tracks. Try another search.", color = Muted, modifier = Modifier.padding(22.dp))
                                 else -> {
                                     searchWarning?.let { warning ->
                                         Text(
@@ -884,8 +894,23 @@ fun HexarhythmApp() {
                                         )
                                     }
                                     LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
+                                    if (displayedSearchTracks.isEmpty()) {
+                                        item { Text("No playable full-length source was found for this search.", color = Muted, modifier = Modifier.padding(vertical = 10.dp)) }
+                                    }
                                     items(displayedSearchTracks, key = { it.id }) { track ->
                                         TrackRow(track, favorites.any { it.identityKey == track.identityKey }, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
+                                    }
+                                    if (unavailableResults.isNotEmpty()) {
+                                        item(key = "unavailable_header") {
+                                            Text("NOT PLAYABLE IN HEXARHYTHM", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, modifier = Modifier.padding(top = 18.dp, bottom = 2.dp))
+                                            Text("Listed for reference only. No ad-free full-length in-app source exists for these.", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(bottom = 6.dp))
+                                        }
+                                        items(unavailableResults, key = { "na_${it.track.providerKey}_${it.track.id}" }) { entry ->
+                                            Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+                                                Text(entry.track.title, color = Muted, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
+                                                Text("${entry.track.artist} · ${entry.detail}", color = Muted, fontSize = 12.sp, maxLines = 1)
+                                            }
+                                        }
                                     }
                                     }
                                 }

@@ -52,7 +52,8 @@ object AudioSourceRegistry {
 
     /** Tries every eligible provider rather than stopping at the first provider that claims support. */
     fun resolve(track: Track): Uri? {
-        if (track.isPreview) return null
+        // Previews, metadata-only listings and sources that are not ad-free full tracks never reach the player.
+        if (track.isPreview || !PlaybackPolicy.isEligible(track)) return null
         return activeProviders().firstNotNullOfOrNull { provider ->
             if (provider.supports(track)) provider.resolve(track) else null
         }

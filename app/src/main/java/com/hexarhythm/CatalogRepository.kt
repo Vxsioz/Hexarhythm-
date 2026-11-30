@@ -1,7 +1,11 @@
 package com.hexarhythm
 
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.atomic.AtomicInteger
 
 interface CatalogProvider {
     val id: String
@@ -23,13 +27,25 @@ private object AppleCatalogProvider : CatalogProvider {
     override suspend fun search(query: String) = AppleMusicRepository.searchSongs(query)
 }
 
+/** A catalogue song that Hexarhythm cannot play in full, in-app and ad-free, with the honest reason. */
+data class UnavailableEntry(val track: Track, val reason: SourceClass, val detail: String)
+
+data class CatalogPartition(val playable: List<Track>, val unavailable: List<UnavailableEntry>)
+
+internal class NamedSearch(val label: String, val run: suspend (String) -> List<Track>)
+internal data class Gathered(val tracks: List<Track>, val failures: Map<String, String>)
+
 data class CatalogSearchResult(
     val audiusTracks: List<Track>,
     val appleTracks: List<Track>,
     val audiusError: Throwable? = null,
     val appleError: Throwable? = null,
     val providerTracks: List<Track> = emptyList(),
-    val providerFailures: Map<String, String> = emptyMap()
+    val providerFailures: Map<String, String> = emptyMap(),
+    /** Songs with a verified, eligible, full-length in-app source. Only these may show Play. */
+    val playable: List<Track> = emptyList(),
+    /** Everything else, kept separate so it is never mixed with playable music. */
+    val unavailable: List<UnavailableEntry> = emptyList()
 ) {
     /** Every provider representation is retained; only the display list is grouped. */
     val allTracks: List<Track> get() = audiusTracks + providerTracks + appleTracks
@@ -108,7 +124,7 @@ object CatalogRepository {
             indexSources(cached)
             return cached
         }
-        val result = coroutineScope {
+        val raw = coroutineScope {
             val audius = async { runCatching { if (ExtensionManager.isEnabled("audius")) searchProviders[0].search(normalized) else emptyList() } }
             val apple = async { runCatching { if (ExtensionManager.isEnabled("apple_music")) searchProviders[1].search(normalized) else emptyList() } }
             val extensions = async { runCatching { ProviderRuntime.search(normalized) } }
@@ -127,6 +143,8 @@ object CatalogRepository {
                     (archiveResult.exceptionOrNull()?.let { mapOf("Internet Archive" to (it.message ?: "Unavailable")) } ?: emptyMap())
             )
         }
+        val partition = partition(raw.allTracks, resolveElsewhere = { findPlayableMatch(it) })
+        val result = raw.copy(playable = partition.playable, unavailable = partition.unavailable)
         if (result.allTracks.isNotEmpty()) {
             synchronized(searchCache) {
                 searchCache[cacheKey] = CacheEntry(result, System.currentTimeMillis())
@@ -149,39 +167,140 @@ object CatalogRepository {
         }
     }
 
-    /** Search enabled audio providers and accept only a high-confidence, currently playable match. */
+    private suspend fun isUsable(track: Track): Boolean =
+        PlaybackPolicy.isEligible(track) && AudioSourceRegistry.canPlay(track) && SourceVerifier.verify(track).ok
+
+    private fun defaultSources(): List<NamedSearch> = listOf(
+        NamedSearch("Audius") { q -> if (ExtensionManager.isEnabled("audius")) AudiusRepository.searchTracks(q) else emptyList() },
+        NamedSearch("Extensions") { q -> ProviderRuntime.search(q).tracks },
+        NamedSearch("Internet Archive") { q -> if (ExtensionManager.isEnabled("internet_archive")) InternetArchiveRepository.searchTracks(q) else emptyList() }
+    )
+
+    /** Queries every source concurrently; one failing or slow provider never blocks the others. */
+    internal suspend fun gatherFrom(query: String, sources: List<NamedSearch>): Gathered = coroutineScope {
+        val pending = sources.map { source -> source to async { runCatching { source.run(query) } } }
+        val done = pending.map { (source, job) -> source to job.await() }
+        Gathered(
+            tracks = done.flatMap { it.second.getOrDefault(emptyList()) },
+            failures = done.mapNotNull { (source, result) ->
+                result.exceptionOrNull()?.let { source.label to (it.message ?: "Unavailable") }
+            }.toMap()
+        )
+    }
+
+    /**
+     * Splits results into songs that have a verified, eligible, full-length source and songs that
+     * do not. Metadata-only entries first get a chance to resolve through another provider.
+     * Relevance never overrides playability: the two lists are kept apart.
+     */
+    internal suspend fun partition(
+        tracks: List<Track>,
+        classify: (Track) -> SourceClass = { PlaybackPolicy.classify(it) },
+        canPlay: (Track) -> Boolean = { AudioSourceRegistry.canPlay(it) },
+        verify: suspend (Track) -> Boolean = { SourceVerifier.verify(it).ok },
+        resolveElsewhere: suspend (Track) -> Track? = { null },
+        maxEntries: Int = 30,
+        maxCrossProviderLookups: Int = 6
+    ): CatalogPartition = coroutineScope {
+        val gate = Semaphore(6)
+        val lookups = AtomicInteger(0)
+        val outcomes = CatalogEntry.group(tracks).take(maxEntries).map { entry ->
+            async {
+                gate.withPermit {
+                    val eligible = entry.sources
+                        .sortedWith(compareByDescending<Track> { TrackMatcher.sourcePreference(it) }.thenBy { it.providerKey }.thenBy { it.id })
+                        .filter { classify(it).eligible && canPlay(it) }
+                    val verified = eligible.firstOrNull { verify(it) }
+                    val resolved = verified
+                        ?: if (eligible.isEmpty() && lookups.incrementAndGet() <= maxCrossProviderLookups) {
+                            resolveElsewhere(entry.track)?.takeIf { classify(it).eligible }
+                        } else null
+                    if (resolved != null) {
+                        Triple(entry, resolved.withMetadataFrom(entry.track), null)
+                    } else {
+                        val best = entry.sources.map(classify).minByOrNull { unavailableRank(it) } ?: SourceClass.UNSUPPORTED
+                        val detail = if (eligible.isNotEmpty()) "Source could not be verified right now" else best.label
+                        Triple(entry, null, UnavailableEntry(entry.track, if (eligible.isNotEmpty()) SourceClass.UNSUPPORTED else best, detail))
+                    }
+                }
+            }
+        }.awaitAll()
+        CatalogPartition(
+            playable = outcomes.mapNotNull { it.second }.distinctBy { it.identityKey },
+            unavailable = outcomes.mapNotNull { it.third }
+        )
+    }
+
+    private fun unavailableRank(value: SourceClass) = when (value) {
+        SourceClass.FULL_TRACK_ACCOUNT_REQUIRED -> 0
+        SourceClass.FULL_TRACK_ADS_POSSIBLE -> 1
+        SourceClass.EXTERNAL_HANDOFF_ONLY -> 2
+        SourceClass.PREVIEW_ONLY -> 3
+        SourceClass.METADATA_ONLY -> 4
+        else -> 5
+    }
+
+    private fun Track.withMetadataFrom(meta: Track) = copy(
+        artworkUrl = artworkUrl ?: meta.artworkUrl,
+        album = album.ifBlank { meta.album },
+        genre = genre.ifBlank { meta.genre },
+        isrc = isrc ?: meta.isrc
+    )
+
+    /**
+     * Finds a source that is eligible (ad-free, full length, in-app) and verified to serve audio.
+     * Previews, metadata-only entries and unreachable URLs are never returned.
+     */
     suspend fun findPlayableMatch(target: Track, excludedSources: Set<String> = emptySet()): Track? {
         val excluded = excludedSources.map { it.trim().lowercase() }.toSet()
         if (target.providerKey !in excluded &&
             target.source.trim().lowercase() !in excluded &&
-            AudioSourceRegistry.canPlay(target)
+            isUsable(target)
         ) return target
         val indexedSources = synchronized(sourceIndex) { sourceIndex[target.identityKey].orEmpty() }
-        val indexedMatch = TrackMatcher.rankAlternatives(target, indexedSources, excludedSources)
-            .firstOrNull { AudioSourceRegistry.canPlay(it.track) }?.track
-        if (indexedMatch != null) return indexedMatch
+        TrackMatcher.rankAlternatives(target, indexedSources, excludedSources)
+            .firstOrNull { isUsable(it.track) }?.let { return it.track }
 
         val query = listOf(target.title, target.artist).filter { it.isNotBlank() }.joinToString(" ")
         if (query.isBlank()) return null
-        val candidates = coroutineScope {
-            val audius = async {
-                runCatching { if (ExtensionManager.isEnabled("audius")) AudiusRepository.searchTracks(query) else emptyList() }
-                    .getOrDefault(emptyList())
-            }
-            val extensions = async { runCatching { ProviderRuntime.search(query).tracks }.getOrDefault(emptyList()) }
-            val archive = async { runCatching { if (ExtensionManager.isEnabled("internet_archive")) InternetArchiveRepository.searchTracks(query) else emptyList() }.getOrDefault(emptyList()) }
-            audius.await() + extensions.await() + archive.await()
-        }
+        val candidates = gatherFrom(query, defaultSources()).tracks
         return TrackMatcher.rankAlternatives(target, candidates, excludedSources)
-            .firstOrNull { AudioSourceRegistry.canPlay(it.track) }?.track
+            .firstOrNull { isUsable(it.track) }?.track
+    }
+
+    /**
+     * Recovers from a failed or expired stream. The failed URL's cached verdict is dropped, the
+     * same provider is asked for a fresh source (expired links are re-issued), and only then are
+     * other providers tried.
+     */
+    suspend fun reResolve(
+        target: Track,
+        failedSources: Set<String>,
+        failedUrl: String?,
+        refreshSameProvider: Boolean
+    ): Track? {
+        SourceVerifier.invalidate(failedUrl)
+        if (refreshSameProvider) {
+            val failedKeys = failedSources.map { it.trim().lowercase() }.toSet()
+            val query = listOf(target.title, target.artist).filter { it.isNotBlank() }.joinToString(" ")
+            if (query.isNotBlank()) {
+                val fresh = gatherFrom(query, defaultSources()).tracks
+                TrackMatcher.rank(target, fresh)
+                    .firstOrNull { it.track.providerKey in failedKeys && isUsable(it.track) }
+                    ?.let { return it.track }
+            }
+        }
+        return findPlayableMatch(target, failedSources)
     }
 
     suspend fun trendingTracks(): List<Track> {
         synchronized(searchCache) {
             trendingCache?.takeIf { System.currentTimeMillis() - it.savedAt < TRENDING_CACHE_MS }?.let { return it.value }
         }
-        val tracks = (if (ExtensionManager.isEnabled("audius")) AudiusCatalogProvider.trending() else emptyList()) +
+        val candidates = (if (ExtensionManager.isEnabled("audius")) AudiusCatalogProvider.trending() else emptyList()) +
             ProviderRuntime.trending().tracks.take(10)
+        // Home only advertises songs that can actually be played in full.
+        val tracks = partition(candidates).playable
         if (tracks.isNotEmpty()) synchronized(searchCache) {
             trendingCache = CacheEntry(tracks.distinctBy { it.identityKey }, System.currentTimeMillis())
         }

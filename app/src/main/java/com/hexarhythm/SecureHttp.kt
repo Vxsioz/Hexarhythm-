@@ -66,6 +66,34 @@ class SecureHttpClient(
         }
     }
 
+    /**
+     * Headers-only reachability check for an audio URL. Redirect hops are validated exactly like
+     * [execute]; the body is never read, so a large track is not downloaded.
+     */
+    suspend fun probe(request: Request): ProbeResult = withContext(Dispatchers.IO) { probeBlocking(request) }
+
+    internal fun probeBlocking(initial: Request): ProbeResult {
+        var request = initial
+        var redirects = 0
+        if (!urlAllowed(request.url)) throw IOException("Blocked request to a non-public or non-HTTPS address")
+        while (true) {
+            client.newCall(request).execute().use { response ->
+                val code = response.code
+                if (code in REDIRECT_CODES) {
+                    val location = response.header("Location") ?: throw IOException("Redirect without a target")
+                    if (++redirects > maxRedirects) throw IOException("Too many redirects")
+                    val target = response.request.url.resolve(location) ?: throw IOException("Invalid redirect target")
+                    if (!urlAllowed(target)) throw IOException("Redirect to a blocked address")
+                    request = redirectRequest(response.request, target, code)
+                } else {
+                    val rangeTotal = response.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
+                    val length = rangeTotal ?: if (code == 206) null else response.header("Content-Length")?.toLongOrNull()
+                    return ProbeResult(code, response.header("Content-Type"), length)
+                }
+            }
+        }
+    }
+
     private fun readLimited(response: Response, maxBytes: Int): String {
         val body = response.body ?: return ""
         if (body.contentLength() > maxBytes) throw IOException("Provider response is too large")

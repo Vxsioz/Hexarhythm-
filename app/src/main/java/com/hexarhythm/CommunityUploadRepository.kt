@@ -66,8 +66,7 @@ object CommunityUploadRepository {
             readTimeout = 30000
             setRequestProperty("apikey", apiKey)
             setRequestProperty("Accept", "application/json")
-            val authorizationToken = if (authenticated) token(context)?.takeIf { it.isNotBlank() } ?: apiKey else apiKey
-            setRequestProperty("Authorization", "Bearer $authorizationToken")
+            setRequestProperty("Authorization", supabaseBearer(if (authenticated) token(context) else null, apiKey))
             if (body != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", contentType)
@@ -158,7 +157,7 @@ object CommunityUploadRepository {
         val connection = (URL("$baseUrl/storage/v1/object/profile-avatars/$encodedPath").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"; connectTimeout = 15000; readTimeout = 30000; doOutput = true
             setRequestProperty("apikey", apiKey)
-            setRequestProperty("Authorization", "Bearer ${token(context).orEmpty()}")
+            setRequestProperty("Authorization", supabaseBearer(token(context), apiKey))
             setRequestProperty("Content-Type", mimeType.ifBlank { "image/jpeg" })
             setRequestProperty("x-upsert", "true")
         }
@@ -290,7 +289,7 @@ object CommunityUploadRepository {
             doOutput = true
             setFixedLengthStreamingMode(fileSize)
             setRequestProperty("apikey", apiKey)
-            setRequestProperty("Authorization", "Bearer ${token(context).orEmpty()}")
+            setRequestProperty("Authorization", supabaseBearer(token(context), apiKey))
             setRequestProperty("Content-Type", mimeType.ifBlank { "application/octet-stream" })
             setRequestProperty("x-upsert", "false")
         }

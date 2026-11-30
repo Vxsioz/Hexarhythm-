@@ -30,8 +30,9 @@ data class Track(
             if (code != null) return "isrc:$code"
             val titleKey = TrackMatcher.normalize(title)
             val artistKey = TrackMatcher.normalize(artist)
+            val version = TrackMatcher.versionTags(title).joinToString("+")
             return if (titleKey.isNotBlank() && artistKey.isNotBlank()) {
-                "track:$titleKey|$artistKey"
+                if (version.isEmpty()) "track:$titleKey|$artistKey" else "track:$titleKey|$artistKey|$version"
             } else {
                 "provider:${source.trim().lowercase(java.util.Locale.ROOT)}:$id"
             }

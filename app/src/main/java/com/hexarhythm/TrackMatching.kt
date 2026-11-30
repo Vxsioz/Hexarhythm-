@@ -73,6 +73,8 @@ object TrackMatcher {
         val candidateIsrc = candidate.isrc.normalizedIsrc()
         if (targetIsrc != null && candidateIsrc != null) return if (targetIsrc == candidateIsrc) 100 else null
 
+        // A live take, remix, acoustic or instrumental cut is a different recording.
+        if (versionTags(target.title) != versionTags(candidate.title)) return null
         val titleScore = similarity(normalize(target.title), normalize(candidate.title))
         val artistScore = similarity(normalize(target.artist), normalize(candidate.artist))
         if (titleScore < 0.94 || artistScore < 0.90) return null
@@ -91,6 +93,29 @@ object TrackMatcher {
         val albumBonus = if (normalize(target.album).isNotBlank() && normalize(target.album) == normalize(candidate.album)) 1 else 0
         val isrcBonus = if (targetIsrc == null && candidateIsrc != null) 1 else 0
         return (90 + titleBonus + artistBonus + durationBonus + albumBonus + isrcBonus).coerceAtMost(99)
+    }
+
+    private val versionWords = listOf(
+        "live" to Regex("\\blive\\b|\\bunplugged\\b|\\bin concert\\b"),
+        "remix" to Regex("\\bremix(ed)?\\b|\\bbootleg\\b|\\bmashup\\b|\\bvip mix\\b|\\b(club|dub|extended) (mix|edit)\\b|\\brework\\b|\\bflip\\b"),
+        "acoustic" to Regex("\\bacoustic\\b|\\bstripped\\b"),
+        "instrumental" to Regex("\\binstrumental\\b|\\bkaraoke\\b|\\bbacking track\\b|\\ba cappella\\b|\\bacapella\\b"),
+        "cover" to Regex("\\bcover\\b|\\btribute\\b|\\bin the style of\\b"),
+        "demo" to Regex("\\bdemo\\b|\\bearly version\\b|\\balternate (version|take)\\b"),
+        "tempo" to Regex("\\bsped up\\b|\\bslowed\\b|\\breverb\\b|\\bnightcore\\b|\\b8d\\b")
+    )
+
+    /**
+     * Version markers that make a different recording. Only text inside brackets or after a
+     * " - " suffix counts, so titles such as "Live Forever" or "Cover Me" are not misread.
+     */
+    internal fun versionTags(title: String): Set<String> {
+        val lowered = Normalizer.normalize(title, Normalizer.Form.NFKC).lowercase(Locale.ROOT)
+        val segments = Regex("\\(([^)]*)\\)|\\[([^]]*)]").findAll(lowered)
+            .map { (it.groupValues[1] + " " + it.groupValues[2]).trim() }.toMutableList()
+        lowered.substringAfter(" - ", "").takeIf { it.isNotBlank() }?.let { segments += it }
+        val text = segments.joinToString(" ")
+        return versionWords.filter { (_, pattern) -> pattern.containsMatchIn(text) }.mapTo(sortedSetOf()) { it.first }
     }
 
     internal fun normalize(value: String): String =
@@ -125,6 +150,7 @@ object TrackMatcher {
 /** Stable provider identity, independent of a provider's user-facing display name. */
 object TrackProviderIdentity {
     const val EXTRA_PROVIDER_KEY = "com.hexarhythm.extra.PROVIDER_KEY"
+    const val EXTRA_IDENTITY_KEY = "com.hexarhythm.extra.IDENTITY_KEY"
 }
 
 val Track.providerKey: String
