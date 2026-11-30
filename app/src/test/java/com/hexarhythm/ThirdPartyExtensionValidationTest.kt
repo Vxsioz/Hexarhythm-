@@ -3,6 +3,7 @@ package com.hexarhythm
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ThirdPartyExtensionValidationTest {
@@ -67,6 +68,31 @@ class ThirdPartyExtensionValidationTest {
         assertNotNull(validPackage().copy(fields = ProviderFieldMap(title = "title.name")).validate())
         assertNotNull(validPackage().copy(fields = ProviderFieldMap(stream = "stream?url")).validate())
         assertNull(validPackage().copy(fields = ProviderFieldMap(title = "track_title")).validate())
+    }
+
+    @Test
+    fun acceptsStaticCommercialFreeAccountFreeRadioProvider() {
+        val radio = validPackage().copy(
+            searchPath = null,
+            searchQueryParameter = null,
+            capabilities = setOf(ExtensionCapability.AUDIO_STREAM, ExtensionCapability.CATALOG_SEARCH, ExtensionCapability.TRENDING),
+            adFree = true,
+            accountRequired = false,
+            staticTracks = listOf(ProviderStaticTrack("main", "Radio Paradise Main Mix", "Radio Paradise", "Eclectic", "https://stream.radioparadise.com/aac-128"))
+        )
+        assertNull(radio.validate())
+        assertEquals(radio.staticTracks, ThirdPartyExtensionPackage.parse(radio.toJson().toString()).staticTracks)
+    }
+
+    @Test
+    fun rejectsInsecureStaticStreamUrls() {
+        val radio = validPackage().copy(
+            capabilities = setOf(ExtensionCapability.AUDIO_STREAM),
+            searchPath = null,
+            searchQueryParameter = null,
+            staticTracks = listOf(ProviderStaticTrack("main", "Station", "Provider", "Radio", "http://stream.example.org/live"))
+        )
+        assertNotNull(radio.validate())
     }
 
     @Test
