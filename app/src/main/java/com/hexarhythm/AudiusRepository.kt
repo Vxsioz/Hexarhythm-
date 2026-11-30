@@ -24,18 +24,16 @@ data class Track(
     /** Stable identity across catalogue providers; never depends on a temporary stream URL. */
     val identityKey: String
         get() {
-            val code = isrc?.trim()?.uppercase(java.util.Locale.ROOT)?.takeIf { it.isNotBlank() }
+            val code = isrc?.uppercase(java.util.Locale.ROOT)
+                ?.filter { it.isLetterOrDigit() }
+                ?.takeIf { it.matches(Regex("[A-Z0-9]{12}")) }
             if (code != null) return "isrc:$code"
-            fun normalize(value: String): String =
-                java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC)
-                    .lowercase(java.util.Locale.ROOT)
-                    .replace(Regex("[^\\p{L}\\p{N}]"), "")
-            val titleKey = normalize(title)
-            val artistKey = normalize(artist)
+            val titleKey = TrackMatcher.normalize(title)
+            val artistKey = TrackMatcher.normalize(artist)
             return if (titleKey.isNotBlank() && artistKey.isNotBlank()) {
                 "track:$titleKey|$artistKey"
             } else {
-                "provider:$source:$id"
+                "provider:${source.trim().lowercase(java.util.Locale.ROOT)}:$id"
             }
         }
 }
@@ -94,31 +92,27 @@ object AudiusRepository {
     suspend fun trendingTracks(): List<Track> = withContext(Dispatchers.IO) {
         val connection = (URL("$BASE_URL/tracks/trending?time=week&limit=25&app_name=$APP_NAME").openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 10000
-            readTimeout = 15000
+            connectTimeout = 12000
+            readTimeout = 20000
             setRequestProperty("Accept", "application/json")
         }
         try {
             val status = connection.responseCode
-            val body = (if (status in 200..299) connection.inputStream else connection.errorStream).bufferedReader().use { it.readText() }
-            if (status !in 200..299) throw IllegalStateException("Audius trending request failed ($status)")
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val body = stream.bufferedReader().use { it.readText() }
+            if (status !in 200..299) throw IllegalStateException("Audius request failed ($status)")
             val data = JSONObject(body).optJSONArray("data") ?: return@withContext emptyList()
             buildList {
                 for (index in 0 until data.length()) {
                     val item = data.optJSONObject(index) ?: continue
                     val id = item.opt("id")?.toString()?.takeIf { it.isNotBlank() } ?: continue
                     val user = item.optJSONObject("user")
-                    val artwork = item.optJSONObject("artwork")?.let { a -> a.optString("480x480").ifBlank { a.optString("150x150") } }
-                        ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
-                        ?: item.optJSONObject("artwork")?.let { a -> a.optString("480x480").ifBlank { a.optString("150x150") } }
-                            ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
                     add(Track(
                         id = id,
                         title = item.optString("title").ifBlank { "Untitled track" },
-                        artist = user?.optString("name")?.takeIf { it.isNotBlank() }
-                            ?: item.optString("artist_name").ifBlank { "Unknown artist" },
+                        artist = user?.optString("name")?.ifBlank { null } ?: item.optString("artist_name").ifBlank { "Unknown artist" },
                         genre = item.optString("genre"),
-                        artworkUrl = artwork,
+                        artworkUrl = item.optJSONObject("artwork")?.optString("480x480")?.takeIf { it.startsWith("https://") },
                         durationSeconds = item.optInt("duration", 0),
                         streamUrl = "$BASE_URL/tracks/$id/stream?app_name=$APP_NAME",
                         album = item.optString("album"),
@@ -130,47 +124,35 @@ object AudiusRepository {
             connection.disconnect()
         }
     }
-
 }
 
-
-/**
- * Mainstream song discovery through Apple's public iTunes Search API.
- * Apple catalog entries are discovery metadata and open the official store
- * for playback; they are never passed to Hexarhythm's audio player.
- */
 object AppleMusicRepository {
     suspend fun searchSongs(query: String): List<Track> = withContext(Dispatchers.IO) {
-        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
-        val url = URL("https://itunes.apple.com/search?term=$encoded&entity=song&limit=25&country=ph")
-        val connection = (url.openConnection() as HttpURLConnection).apply {
+        val encodedQuery = URLEncoder.encode(query.trim(), "UTF-8")
+        val connection = (URL("https://itunes.apple.com/search?term=$encodedQuery&entity=song&limit=25").openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 10000
-            readTimeout = 15000
+            connectTimeout = 12000
+            readTimeout = 20000
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "Hexarhythm/1.0 Android")
         }
         try {
             val status = connection.responseCode
-            val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
-                .bufferedReader().use { it.readText() }
-            if (status !in 200..299) throw IllegalStateException("Apple Music search failed ($status)")
+            val body = (if (status in 200..299) connection.inputStream else connection.errorStream).bufferedReader().use { it.readText() }
+            if (status !in 200..299) throw IllegalStateException("Apple catalogue request failed ($status)")
             val results = JSONObject(body).optJSONArray("results") ?: return@withContext emptyList()
             buildList {
                 for (index in 0 until results.length()) {
                     val item = results.optJSONObject(index) ?: continue
-                    val storeUrl = item.optString("trackViewUrl").takeIf { it.startsWith("https://") } ?: continue
-                    val trackId = item.optLong("trackId", -1L)
-                    if (trackId <= 0L) continue
-                    val artwork = item.optString("artworkUrl100")
-                        .takeIf { it.startsWith("https://") }
-                        ?.replace("100x100bb", "600x600bb")
+                    val title = item.optString("trackName").takeIf { it.isNotBlank() } ?: continue
+                    val artist = item.optString("artistName").ifBlank { "Unknown artist" }
+                    val artwork = item.optString("artworkUrl100").replace("100x100bb", "600x600bb")
+                    val storeUrl = item.optString("trackViewUrl").takeIf { it.isNotBlank() }
                     add(Track(
-                        id = "apple-$trackId",
-                        title = item.optString("trackName").ifBlank { "Unknown track" },
-                        artist = item.optString("artistName").ifBlank { "Unknown artist" },
+                        id = "apple:${item.optLong("trackId")}",
+                        title = title,
+                        artist = artist,
                         genre = item.optString("primaryGenreName"),
-                        artworkUrl = artwork,
+                        artworkUrl = artwork.takeIf { it.startsWith("https://") },
                         durationSeconds = (item.optLong("trackTimeMillis", 0L) / 1000L).toInt(),
                         streamUrl = "",
                         source = "Apple Music",
