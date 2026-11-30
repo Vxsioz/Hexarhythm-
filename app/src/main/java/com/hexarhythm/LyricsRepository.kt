@@ -218,36 +218,60 @@ object LyricsRepository {
     }
 
     internal fun parseLrc(source: String): List<LyricLine> {
-        val pattern = Regex("\\[(\\d{1,4}):(\\d{2})(?:\\.(\\d{1,3}))?\\]")
+        val linePattern = Regex("\\[(\\d{1,4}):(\\d{2})(?:\\.(\\d{1,3}))?\\]")
+        val wordPattern = Regex("<(\\d{1,4}):(\\d{2})(?:\\.(\\d{1,3}))?>")
         val offset = Regex("(?im)^\\s*\\[offset:([+-]?\\d+)\\]\\s*$")
             .find(source)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
-        return source.lines().flatMap { line ->
-            val matches = pattern.findAll(line).toList()
-            if (matches.isEmpty()) emptyList()
-            else {
-                val wordPattern = Regex("<(\\d{1,4}):(\\d{2})(?:\\.(\\d{1,3}))?>")
-                val wordMatches = wordPattern.findAll(line).toList()
-                val wordTimings = wordMatches.mapNotNull { wordMatch ->
-                    val seconds = wordMatch.groupValues[2].toLong()
-                    if (seconds !in 0L..59L) return@mapNotNull null
-                    val minutes = wordMatch.groupValues[1].toLong()
-                    val fraction = wordMatch.groupValues[3].padEnd(3, '0').take(3).ifBlank { "000" }.toLong()
-                    val timestamp = ((minutes * 60 + seconds) * 1000 + fraction + offset).coerceAtLeast(0L)
-                    val nextIndex = wordMatches.getOrNull(wordMatches.indexOf(wordMatch) + 1)?.range?.first ?: line.length
-                    val segment = line.substring(wordMatch.range.last + 1, nextIndex).trim()
-                    LyricWord(timestamp, segment).takeIf { segment.isNotBlank() }
-                }
-                val text = line.replace(pattern, "").replace(wordPattern, "").trim()
-                if (text.isBlank()) emptyList()
-                else matches.mapNotNull { match ->
-                    val minutes = match.groupValues[1].toLong()
-                    val seconds = match.groupValues[2].toLong()
-                    if (seconds !in 0L..59L) return@mapNotNull null
-                    val fraction = match.groupValues[3].padEnd(3, '0').take(3).ifBlank { "000" }.toLong()
-                    val timestamp = (minutes * 60 + seconds) * 1000 + fraction + offset
-                    LyricLine(timestamp.coerceAtLeast(0L), text, wordTimings)
+
+        fun timestamp(match: MatchResult): Long? {
+            val minutes = match.groupValues[1].toLongOrNull() ?: return null
+            val seconds = match.groupValues[2].toLongOrNull() ?: return null
+            if (seconds !in 0L..59L) return null
+            val fraction = match.groupValues[3].padEnd(3, '0').take(3)
+                .ifBlank { "000" }.toLongOrNull() ?: return null
+            return ((minutes * 60L + seconds) * 1000L + fraction + offset).coerceAtLeast(0L)
+        }
+
+        return source.lineSequence().flatMap { rawLine ->
+            val lineMatches = linePattern.findAll(rawLine).toList()
+            if (lineMatches.isEmpty()) return@flatMap emptySequence()
+
+            val firstLineMatch = lineMatches.first()
+            val lastLineMatch = lineMatches.last()
+            val body = rawLine.removeRange(firstLineMatch.range.first, lastLineMatch.range.last + 1)
+            val wordMatches = wordPattern.findAll(body).toList()
+            val words = mutableListOf<LyricWord>()
+
+            if (wordMatches.isNotEmpty()) {
+                val prefix = body.substring(0, wordMatches.first().range.first)
+                val lineStart = timestamp(firstLineMatch) ?: 0L
+                if (prefix.isNotBlank()) words += LyricWord(lineStart, prefix)
+
+                wordMatches.forEachIndexed { index, match ->
+                    val start = timestamp(match)
+                    val nextStart = wordMatches.getOrNull(index + 1)?.range?.first ?: body.length
+                    val segment = body.substring(match.range.last + 1, nextStart)
+                    if (start != null && segment.isNotBlank()) {
+                        words += LyricWord(start, segment)
+                    }
                 }
             }
-        }.sortedBy { it.timestampMs }
+
+            val displayText = body.replace(wordPattern, "").trim()
+            if (displayText.isBlank()) return@flatMap emptySequence()
+
+            val normalizedWords = words
+                .sortedBy { it.timestampMs }
+                .groupBy { it.timestampMs }
+                .map { (time, sameTimeWords) ->
+                    LyricWord(time, sameTimeWords.joinToString("") { it.text })
+                }
+
+            lineMatches.asSequence().mapNotNull { match ->
+                timestamp(match)?.let { time ->
+                    LyricLine(time, displayText, normalizedWords)
+                }
+            }
+        }.sortedBy { it.timestampMs }.toList()
     }
 }

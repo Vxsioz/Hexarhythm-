@@ -999,7 +999,6 @@ fun HexarhythmApp() {
                                             val lyricText = if (line.wordTimestamps.isNotEmpty()) {
                                                 buildAnnotatedString {
                                                     line.wordTimestamps.forEachIndexed { wordIndex, word ->
-                                                        if (wordIndex > 0) append(" ")
                                                         if (wordIndex == activeWordIndex) {
                                                             withStyle(SpanStyle(color = Violet, background = Violet.copy(alpha = 0.18f), fontWeight = FontWeight.Bold)) {
                                                                 append(word.text)
