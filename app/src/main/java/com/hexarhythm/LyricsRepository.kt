@@ -94,7 +94,7 @@ object LyricsRepository {
 
     private fun normalize(value: String): String = value
         .lowercase()
-        .replace(Regex("[^a-z0-9]+"), " ")
+        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
         .trim()
         .replace(Regex("\\s+"), " ")
 
