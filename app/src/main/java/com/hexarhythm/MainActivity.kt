@@ -173,6 +173,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun HexarhythmApp() {
     var selectedTab by remember { mutableStateOf("Home") }
+    var extensionRevision by remember { mutableStateOf(0) }
     var query by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<Track>>(emptyList()) }
     var mainstreamResults by remember { mutableStateOf<List<Track>>(emptyList()) }
@@ -850,6 +851,62 @@ fun HexarhythmApp() {
                         }
                     }
                 }
+                "Extensions" -> {
+                    val extensionList = remember(extensionRevision) { ExtensionManager.ordered(context) }
+                    val enabledExtensions = ExtensionManager.enabledIds(context)
+                    LazyColumn(
+                        Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)
+                    ) {
+                        item {
+                            Text("Extensions", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                "Connect music services and add independent catalogue, audio and lyrics providers.",
+                                color = Muted,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(top = 5.dp, bottom = 16.dp)
+                            )
+                        }
+                        items(extensionList, key = { it.id }) { extension ->
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .padding(vertical = 6.dp)
+                                    .background(Panel, RoundedCornerShape(16.dp))
+                                    .padding(15.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(extension.name, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                        Text(
+                                            when (extension.integrationState) {
+                                                ExtensionIntegrationState.READY -> "Available"
+                                                ExtensionIntegrationState.PARTIAL -> "Partially integrated"
+                                                ExtensionIntegrationState.REQUIRES_OFFICIAL_API -> "Official integration required"
+                                                ExtensionIntegrationState.PROVIDER_INSTALLATION_REQUIRED -> "Provider installation required"
+                                            },
+                                            color = if (extension.integrationState == ExtensionIntegrationState.READY) Violet else Muted,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                    androidx.compose.material3.Switch(
+                                        checked = extension.id in enabledExtensions,
+                                        onCheckedChange = { checked ->
+                                            ExtensionManager.setEnabled(context, extension.id, checked)
+                                            extensionRevision++
+                                        }
+                                    )
+                                }
+                                Text(extension.description, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                                extension.limitation?.let {
+                                    Text(it, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                                }
+                                extension.riskNotice?.let {
+                                    Text(it, color = Color(0xFFFFC477), fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                                }
+                            }
+                        }
+                    }
+                }
                 else -> {
                     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 22.dp)) {
                         item {
@@ -1331,7 +1388,7 @@ fun HexarhythmApp() {
                 contentColor = Violet,
                 tonalElevation = 0.dp
             ) {
-                listOf("Home", "Search", "Queue", "Upload", "Library").forEach { tab ->
+                listOf("Home", "Search", "Queue", "Upload", "Library", "Extensions").forEach { tab ->
                     val selected = selectedTab == tab
                     NavigationBarItem(
                         selected = selected,
@@ -1344,6 +1401,7 @@ fun HexarhythmApp() {
                                     "Queue" -> Icons.Rounded.QueueMusic
                                     "Library" -> Icons.Rounded.LibraryMusic
                                     "Upload" -> Icons.Rounded.CloudUpload
+                                    "Extensions" -> Icons.Rounded.Extension
                                     else -> Icons.Rounded.Settings
                                 },
                                 contentDescription = tab,
