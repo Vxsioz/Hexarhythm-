@@ -204,6 +204,11 @@ fun HexarhythmApp() {
     var mainstreamResults by remember { mutableStateOf<List<Track>>(emptyList()) }
     var selectedTrack by remember { mutableStateOf<Track?>(null) }
     var resolvingTrackId by remember { mutableStateOf<String?>(null) }
+    var playbackRequestId by remember { mutableStateOf(0L) }
+    val playbackTracks = remember { mutableMapOf<String, Track>() }
+    val fallbackAttempts = remember { mutableMapOf<String, MutableSet<String>>() }
+    val fallbackInProgress = remember { mutableSetOf<String>() }
+    var activeFallbackTrackId by remember { mutableStateOf<String?>(null) }
     val playbackScope = rememberCoroutineScope()
     var isSearching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
@@ -340,7 +345,12 @@ fun HexarhythmApp() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 if (mediaItem == null) return
                 val streamUrl = mediaItem.localConfiguration?.uri?.toString().orEmpty()
-                val knownTrack = (searchResults + mainstreamResults + favorites + importedTracks).firstOrNull {
+                if (activeFallbackTrackId != mediaItem.mediaId) {
+                    activeFallbackTrackId = mediaItem.mediaId
+                    fallbackAttempts.clear()
+                    fallbackInProgress.clear()
+                }
+                val knownTrack = playbackTracks[mediaItem.mediaId] ?: (searchResults + mainstreamResults + favorites + importedTracks).firstOrNull {
                     it.id == mediaItem.mediaId || it.streamUrl == streamUrl
                 }
                 selectedTrack = knownTrack ?: Track(
@@ -358,6 +368,47 @@ fun HexarhythmApp() {
 
             override fun onIsPlayingChanged(isPlayingNow: Boolean) {
                 isPlaying = isPlayingNow
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                val item = controller?.currentMediaItem ?: return
+                val mediaId = item.mediaId
+                val track = playbackTracks[mediaId] ?: selectedTrack ?: return
+                val failedSource = item.mediaMetadata.subtitle?.toString()?.trim().orEmpty()
+                if (failedSource.isBlank() || fallbackInProgress.contains(mediaId)) return
+                val attempted = fallbackAttempts.getOrPut(mediaId) { mutableSetOf() }
+                attempted += failedSource
+                if (attempted.size >= 5) {
+                    Toast.makeText(context, "No other playable provider is available for this track.", Toast.LENGTH_LONG).show()
+                    return
+                }
+                val position = controller.currentPosition.coerceAtLeast(0L)
+                val itemIndex = controller.currentMediaItemIndex
+                fallbackInProgress += mediaId
+                playbackScope.launch {
+                    try {
+                        val alternative = withContext(Dispatchers.IO) {
+                            CatalogRepository.findPlayableMatch(track, attempted.toSet())
+                        }
+                        val activeController = player
+                        if (alternative == null || activeController == null ||
+                            activeController.currentMediaItem?.mediaId != mediaId ||
+                            itemIndex < 0 || itemIndex >= activeController.mediaItemCount
+                        ) {
+                            if (alternative == null) Toast.makeText(context, "Playback failed. No alternate source was found.", Toast.LENGTH_LONG).show()
+                            return@launch
+                        }
+                        activeController.replaceMediaItem(itemIndex, mediaItem(track, alternative))
+                        activeController.seekTo(itemIndex, position)
+                        activeController.prepare()
+                        activeController.play()
+                        Toast.makeText(context, "Switched to ${alternative.source}.", Toast.LENGTH_SHORT).show()
+                    } catch (failure: Exception) {
+                        Toast.makeText(context, failure.message ?: "Could not switch audio providers.", Toast.LENGTH_LONG).show()
+                    } finally {
+                        fallbackInProgress.remove(mediaId)
+                    }
+                }
             }
         }
         controller?.addListener(listener)
@@ -485,10 +536,13 @@ fun HexarhythmApp() {
 
     fun playTrack(track: Track, queueContext: List<Track>? = null) {
         if (resolvingTrackId == track.id) return
+        val requestId = playbackRequestId + 1L
+        playbackRequestId = requestId
         playbackScope.launch {
             resolvingTrackId = track.id
             try {
                 val source = withContext(Dispatchers.IO) { resolvePlaybackSource(track) }
+                if (playbackRequestId != requestId) return@launch
                 if (source == null) {
                     if (track.externalUrl != null) {
                         context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(track.externalUrl)))
@@ -499,6 +553,9 @@ fun HexarhythmApp() {
                     return@launch
                 }
                 selectedTrack = track
+                playbackTracks[track.id] = track
+                queueContext?.forEach { playbackTracks[it.id] = it }
+                fallbackAttempts.remove(track.id)
                 TrackStore.addRecent(context, track)
                 recentlyPlayed = TrackStore.loadRecentTracks(context)
                 val controller = player ?: run {
@@ -526,7 +583,7 @@ fun HexarhythmApp() {
             } catch (error: Exception) {
                 android.widget.Toast.makeText(context, error.message ?: "Could not start playback.", android.widget.Toast.LENGTH_LONG).show()
             } finally {
-                if (resolvingTrackId == track.id) resolvingTrackId = null
+                if (playbackRequestId == requestId && resolvingTrackId == track.id) resolvingTrackId = null
             }
         }
     }

@@ -34,4 +34,17 @@ class TrackMatcherTest {
         assertEquals("Exact", ranked.first().track.source)
         assertEquals(100, ranked.first().score)
     }
+    @Test fun alternateProviderRankingExcludesFailedSource() {
+        val target = track()
+        val ranked = TrackMatcher.rankAlternatives(target,
+            listOf(track(source = "Audius"), track(source = "Community")), setOf("audius"))
+        assertEquals(listOf("Community"), ranked.map { it.track.source })
+    }
+
+    @Test fun alternateProviderExclusionIsCaseInsensitive() {
+        val target = track()
+        val ranked = TrackMatcher.rankAlternatives(target,
+            listOf(track(source = "Audius"), track(source = "Other")), setOf("AUDIUS"))
+        assertEquals(listOf("Other"), ranked.map { it.track.source })
+    }
 }

@@ -69,7 +69,7 @@ object CatalogRepository {
     }
 
     /** Search enabled audio providers and accept only a high-confidence, currently playable match. */
-    suspend fun findPlayableMatch(target: Track): Track? {
+    suspend fun findPlayableMatch(target: Track, excludedSources: Set<String> = emptySet()): Track? {
         if (AudioSourceRegistry.canPlay(target)) return target
         val query = listOf(target.title, target.artist).filter { it.isNotBlank() }.joinToString(" ")
         if (query.isBlank()) return null
@@ -81,7 +81,7 @@ object CatalogRepository {
             val extensions = async { runCatching { ProviderRuntime.search(query).tracks }.getOrDefault(emptyList()) }
             audius.await() + extensions.await()
         }
-        return TrackMatcher.rank(target, candidates)
+        return TrackMatcher.rankAlternatives(target, candidates, excludedSources)
             .firstOrNull { AudioSourceRegistry.canPlay(it.track) }?.track
     }
 

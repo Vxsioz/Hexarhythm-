@@ -12,6 +12,11 @@ object TrackMatcher {
         candidates.mapNotNull { candidate -> score(target, candidate)?.let { Match(candidate, it) } }
             .sortedWith(compareByDescending<Match> { it.score }.thenBy { it.track.source.lowercase(Locale.ROOT) })
 
+    fun rankAlternatives(target: Track, candidates: Iterable<Track>, excludedSources: Set<String>): List<Match> {
+        val excluded = excludedSources.map { it.trim().lowercase(Locale.ROOT) }.toSet()
+        return rank(target, candidates).filterNot { it.track.source.trim().lowercase(Locale.ROOT) in excluded }
+    }
+
     fun score(target: Track, candidate: Track): Int? {
         val targetIsrc = target.isrc.normalizedIsrc()
         val candidateIsrc = candidate.isrc.normalizedIsrc()
