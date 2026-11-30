@@ -208,6 +208,23 @@ class PlaybackService : MediaSessionService() {
         prepareNextTrack()
     }
 
+    override fun onTaskRemoved(rootIntent: android.content.Intent?) {
+        if (::activePlayer.isInitialized) {
+            activePlayer.pause()
+            activePlayer.stop()
+            activePlayer.clearMediaItems()
+        }
+        if (::standbyPlayer.isInitialized) {
+            standbyPlayer.pause()
+            standbyPlayer.stop()
+            standbyPlayer.clearMediaItems()
+        }
+        handler.removeCallbacks(monitor)
+        handler.removeCallbacks(fadeTicker)
+        stopSelf()
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         handler.removeCallbacks(monitor)
         handler.removeCallbacks(fadeTicker)

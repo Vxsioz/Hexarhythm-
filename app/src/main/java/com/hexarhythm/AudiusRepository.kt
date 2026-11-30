@@ -17,8 +17,31 @@ data class Track(
     val streamUrl: String,
     val source: String = "Audius",
     val externalUrl: String? = null,
-    val isPreview: Boolean = false
-)
+    val isPreview: Boolean = false,
+    val album: String = "",
+    val isrc: String? = null,
+    /** Original license declaration supplied by the playback provider, when available. */
+    val licenseUrl: String? = null,
+    /** True only when a community uploader explicitly attested to distribution rights. */
+    val rightsConfirmed: Boolean = false
+) {
+    /** Stable identity across catalogue providers; never depends on a temporary stream URL. */
+    val identityKey: String
+        get() {
+            val code = isrc?.uppercase(java.util.Locale.ROOT)
+                ?.filter { it.isLetterOrDigit() }
+                ?.takeIf { it.matches(Regex("[A-Z0-9]{12}")) }
+            if (code != null) return "isrc:$code"
+            val titleKey = TrackMatcher.normalize(title)
+            val artistKey = TrackMatcher.normalize(artist)
+            val version = TrackMatcher.versionTags(title).joinToString("+")
+            return if (titleKey.isNotBlank() && artistKey.isNotBlank()) {
+                if (version.isEmpty()) "track:$titleKey|$artistKey" else "track:$titleKey|$artistKey|$version"
+            } else {
+                "provider:${source.trim().lowercase(java.util.Locale.ROOT)}:$id"
+            }
+        }
+}
 
 object AudiusRepository {
     private const val BASE_URL = "https://api.audius.co/v1"
@@ -60,7 +83,9 @@ object AudiusRepository {
                             genre = item.optString("genre"),
                             artworkUrl = artwork,
                             durationSeconds = item.optInt("duration", 0),
-                            streamUrl = "$BASE_URL/tracks/$id/stream?app_name=$APP_NAME"
+                            streamUrl = "$BASE_URL/tracks/$id/stream?app_name=$APP_NAME",
+                            album = item.optString("album"),
+                            isrc = item.optString("isrc").takeIf { it.isNotBlank() }
                         )
                     )
                 }
@@ -98,7 +123,9 @@ object AudiusRepository {
                         genre = item.optString("genre"),
                         artworkUrl = artwork,
                         durationSeconds = item.optInt("duration", 0),
-                        streamUrl = "$BASE_URL/tracks/$id/stream?app_name=$APP_NAME"
+                        streamUrl = "$BASE_URL/tracks/$id/stream?app_name=$APP_NAME",
+                        album = item.optString("album"),
+                        isrc = item.optString("isrc").takeIf { it.isNotBlank() }
                     ))
                 }
             }
@@ -146,12 +173,14 @@ object AppleMusicRepository {
                         title = item.optString("trackName").ifBlank { "Unknown track" },
                         artist = item.optString("artistName").ifBlank { "Unknown artist" },
                         genre = item.optString("primaryGenreName"),
-                        artworkUrl = null,
+                        artworkUrl = artwork,
                         durationSeconds = (item.optLong("trackTimeMillis", 0L) / 1000L).toInt(),
                         streamUrl = "",
                         source = "Apple Music",
                         externalUrl = storeUrl,
-                        isPreview = false
+                        isPreview = false,
+                        album = item.optString("collectionName"),
+                        isrc = item.optString("isrc").takeIf { it.isNotBlank() }
                     ))
                 }
             }

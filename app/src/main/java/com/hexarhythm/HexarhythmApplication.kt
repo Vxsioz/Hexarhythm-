@@ -8,6 +8,11 @@ import coil.memory.MemoryCache
 import java.io.File
 
 class HexarhythmApplication : Application(), ImageLoaderFactory {
+    override fun onCreate() {
+        super.onCreate()
+        ExtensionManager.initialize(this)
+    }
+
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
             .memoryCache {

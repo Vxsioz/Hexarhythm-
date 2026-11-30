@@ -4,11 +4,18 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val supabaseUrl = providers.environmentVariable("SUPABASE_URL").orElse(providers.gradleProperty("SUPABASE_URL")).orElse("").get()
+val supabaseAnonKey = providers.environmentVariable("SUPABASE_ANON_KEY").orElse(providers.gradleProperty("SUPABASE_ANON_KEY")).orElse("").get()
+val jamendoClientId = providers.environmentVariable("JAMENDO_CLIENT_ID").orElse(providers.gradleProperty("JAMENDO_CLIENT_ID")).orElse("").get()
+
 android {
     namespace = "com.hexarhythm"
     compileSdk = 36
 
     defaultConfig {
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
+        buildConfigField("String", "JAMENDO_CLIENT_ID", "\"$jamendoClientId\"")
         applicationId = "com.hexarhythm"
         minSdk = 26
         targetSdk = 36
@@ -33,6 +40,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -52,6 +60,10 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.8.0")
     implementation("androidx.media3:media3-session:1.8.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }
