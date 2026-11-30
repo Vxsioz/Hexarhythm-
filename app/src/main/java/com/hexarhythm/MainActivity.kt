@@ -1080,7 +1080,6 @@ fun HexarhythmApp() {
                         item {
                             Text("INSTALLED BUILT-IN PROVIDERS", color = Violet, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
                         }
-                        }
                         items(extensionList, key = { it.id }) { extension ->
                             Column(
                                 Modifier.fillMaxWidth()
