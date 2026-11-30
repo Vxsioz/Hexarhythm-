@@ -251,7 +251,7 @@ object ThirdPartyExtensionStore {
             "A built-in extension already uses this ID."
         }
         val current = installed(context).filterNot { it.manifest.id == manifest.id }
-        val installed = InstalledExtensionPackage(manifest, grantedPermissions, enabled = false)
+        val installed = InstalledExtensionPackage(manifest, grantedPermissions, enabled = true)
         save(context, current + installed)
         return installed
     }
