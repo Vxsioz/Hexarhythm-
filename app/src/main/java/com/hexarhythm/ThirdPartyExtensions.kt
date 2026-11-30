@@ -28,7 +28,10 @@ data class ThirdPartyExtensionPackage(
     val resultsPath: String = "",
     val fields: ProviderFieldMap = ProviderFieldMap(),
     /** Provider API version this package was written for. */
-    val apiVersion: Int = 1
+    val apiVersion: Int = 1,
+    val adFree: Boolean = false,
+    val accountRequired: Boolean = true,
+    val staticTracks: List<ProviderStaticTrack> = emptyList()
 ) {
     private fun badRelativePath(path: String): Boolean {
         if (path.isBlank() || path.length > 160 || path.startsWith("/") || path.contains("://") ||
@@ -76,6 +79,13 @@ data class ThirdPartyExtensionPackage(
         if (fieldNames.any { !validFieldName(it) }) return "Provider response field names must be simple JSON keys."
         if (apiVersion < 1) return "Invalid provider API version."
         if (apiVersion > ProviderRuntime.API_VERSION) return "This provider needs a newer version of Hexarhythm."
+        if (staticTracks.size > 40) return "A provider can declare at most 40 static streams."
+        if (staticTracks.any { track ->
+                !track.id.matches(Regex("[A-Za-z0-9_-]{1,64}")) || track.title.isBlank() || track.title.length > 200 ||
+                    track.artist.isBlank() || track.artist.length > 200 || track.genre.length > 80 ||
+                    !isPublicHttpsUrl(track.streamUrl) ||
+                    (track.artworkUrl != null && !isPublicHttpsUrl(track.artworkUrl))
+            }) return "Static streams must have valid labels and public HTTPS URLs."
 
         val allowedCapabilities = setOf(
             ExtensionCapability.CATALOG_SEARCH,
@@ -108,6 +118,12 @@ data class ThirdPartyExtensionPackage(
         put("lyricsPath", lyricsPath)
         put("resultsPath", resultsPath)
         put("apiVersion", apiVersion)
+        put("adFree", adFree)
+        put("accountRequired", accountRequired)
+        put("staticTracks", JSONArray().apply { staticTracks.forEach { track -> put(JSONObject().apply {
+            put("id", track.id); put("title", track.title); put("artist", track.artist)
+            put("genre", track.genre); put("streamUrl", track.streamUrl); put("artworkUrl", track.artworkUrl)
+        }) } })
         put("fields", JSONObject().apply {
             put("id", fields.id); put("title", fields.title); put("artist", fields.artist)
             put("artwork", fields.artwork); put("stream", fields.stream); put("duration", fields.duration)
@@ -147,6 +163,15 @@ data class ThirdPartyExtensionPackage(
                 lyricsPath = json.optString("lyricsPath").takeIf { it.isNotBlank() && it != "null" },
                 resultsPath = json.optString("resultsPath").takeIf { it != "null" } ?: "",
                 apiVersion = if (json.has("apiVersion")) json.optInt("apiVersion", 1) else 1,
+                adFree = json.optBoolean("adFree", false),
+                accountRequired = json.optBoolean("accountRequired", true),
+                staticTracks = json.optJSONArray("staticTracks")?.let { array -> (0 until array.length()).mapNotNull { index ->
+                    array.optJSONObject(index)?.let { item -> ProviderStaticTrack(
+                        id = item.optString("id"), title = item.optString("title"), artist = item.optString("artist"),
+                        genre = item.optString("genre"), streamUrl = item.optString("streamUrl"),
+                        artworkUrl = item.optString("artworkUrl").takeIf { it.isNotBlank() && it != "null" }
+                    ) }
+                } } ?: emptyList(),
                 fields = json.optJSONObject("fields")?.let { f ->
                     fun name(key: String, default: String) = f.optString(key).takeIf { it.isNotBlank() && it != "null" } ?: default
                     ProviderFieldMap(
@@ -159,6 +184,15 @@ data class ThirdPartyExtensionPackage(
         }
     }
 }
+
+data class ProviderStaticTrack(
+    val id: String,
+    val title: String,
+    val artist: String,
+    val genre: String,
+    val streamUrl: String,
+    val artworkUrl: String? = null
+)
 
 /** Names of the JSON keys a provider uses for each track field. */
 data class ProviderFieldMap(
