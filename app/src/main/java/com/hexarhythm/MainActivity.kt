@@ -486,9 +486,9 @@ fun HexarhythmApp() {
         recentlyPlayed = TrackStore.loadRecentTracks(context)
         player?.let { controller ->
             val list = queueContext?.takeIf { l -> l.any { it.id == track.id } }?.take(50)
-            if (list != null && list.any { it.id == track.id }) {
+            if (list != null && list.any { it.identityKey == track.identityKey }) {
                 // Only an explicit playlist or Play All action supplies a queue context.
-                controller.setMediaItems(list.map { mediaItem(it) }, list.indexOfFirst { it.id == track.id }, 0L)
+                controller.setMediaItems(list.map { mediaItem(it) }, list.indexOfFirst { it.identityKey == track.identityKey }, 0L)
             } else {
                 controller.setMediaItem(mediaItem(track))
             }
@@ -499,7 +499,7 @@ fun HexarhythmApp() {
     }
 
     fun toggleFavorite(track: Track) {
-        favorites = if (favorites.any { it.id == track.id }) favorites.filterNot { it.id == track.id } else favorites + track
+        favorites = if (favorites.any { it.identityKey == track.identityKey }) favorites.filterNot { it.identityKey == track.identityKey } else favorites + track
         TrackStore.saveFavorites(context, favorites)
     }
 
@@ -539,7 +539,7 @@ fun HexarhythmApp() {
     }
 
     fun addToPlaylist(playlist: Playlist, track: Track) {
-        if (playlist.tracks.any { it.id == track.id }) {
+        if (playlist.tracks.any { it.identityKey == track.identityKey }) {
             android.widget.Toast.makeText(context, "Already in ${playlist.name}", android.widget.Toast.LENGTH_SHORT).show()
         } else {
             savePlaylists(playlists.map { if (it.id == playlist.id) it.copy(tracks = it.tracks + track) else it })
