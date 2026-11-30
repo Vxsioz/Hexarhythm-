@@ -90,4 +90,15 @@ class TrackMatcherTest {
         )
         assertEquals("community_uploads", community.providerKey)
     }
+
+    @Test
+    fun searchRankingPrefersExactTitleAndFindsTypos() {
+        val exact = track("1", title = "Blinding Lights", artist = "The Weeknd")
+        val typo = track("2", title = "Blinding Light", artist = "The Weeknd")
+        val unrelated = track("3", title = "Shape of You", artist = "Ed Sheeran")
+        val ranked = TrackMatcher.rankSearch("Blinding Lgihts", listOf(unrelated, typo, exact))
+        assertEquals("1", ranked.first().track.id)
+        assertTrue(ranked.any { it.track.id == "2" })
+        assertFalse(ranked.any { it.track.id == "3" })
+    }
 }

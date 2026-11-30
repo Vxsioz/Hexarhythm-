@@ -479,9 +479,7 @@ fun HexarhythmApp() {
 
     val displayedSearchTracks = remember(query, searchResults, mainstreamResults, importedTracks) {
         if (query.isBlank()) emptyList()
-        else (searchResults + mainstreamResults + importedTracks.filter {
-            it.title.contains(query, ignoreCase = true) || it.artist.contains(query, ignoreCase = true)
-        }).distinctBy { it.id }
+        else TrackMatcher.rankSearch(query, (searchResults + mainstreamResults + importedTracks).distinctBy { it.id }).map { it.track }
     }
 
     // derivedStateOf: the root only recomposes when the active line actually changes, not on every tick.
@@ -567,12 +565,11 @@ fun HexarhythmApp() {
                 val source = withContext(Dispatchers.IO) { resolvePlaybackSource(track) }
                 if (playbackRequestId != requestId) return@launch
                 if (source == null) {
-                    if (track.externalUrl != null) {
-                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(track.externalUrl)))
-                        android.widget.Toast.makeText(context, "No in-app source found. Opening the official service.", android.widget.Toast.LENGTH_LONG).show()
-                    } else {
-                        android.widget.Toast.makeText(context, "No playable source found. Try another provider or track.", android.widget.Toast.LENGTH_LONG).show()
-                    }
+                    android.widget.Toast.makeText(
+                        context,
+                        "This track has no full-length in-app audio source. Try another provider or a playable match.",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
                     return@launch
                 }
                 selectedTrack = track
@@ -1846,9 +1843,6 @@ fun HexarhythmApp() {
                                 add("Add to playlist" to { playlistPickerTarget = track })
                             }
                             add((if (isFav) "Remove from favorites" else "Add to favorites") to { toggleFavorite(track) })
-                            track.externalUrl?.let { url ->
-                                add("Open full track in Apple Music" to { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) })
-                            }
                         }).forEach { (label, action) ->
                             Text(
                                 label,
@@ -2016,8 +2010,8 @@ fun TrackRow(track: Track, isFavorite: Boolean, onClick: () -> Unit, onFavorite:
             Text(track.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
             Text(
                 when {
-                    track.streamUrl.isBlank() -> "${track.artist} · Apple Music · Open to listen"
-                    track.isPreview -> "30-second preview · Apple Music"
+                    track.isPreview -> "PREVIEW ONLY · NOT FULL-LENGTH"
+                    track.streamUrl.isBlank() -> "${track.artist} · CATALOGUE ONLY · NO IN-APP AUDIO"
                     track.genre.isBlank() -> "${track.artist} · ${track.source}"
                     else -> "${track.artist} · ${track.genre} · ${track.source}"
                 },

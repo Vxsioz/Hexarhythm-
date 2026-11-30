@@ -66,7 +66,8 @@ object CommunityUploadRepository {
             readTimeout = 30000
             setRequestProperty("apikey", apiKey)
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("Authorization", "Bearer ${if (authenticated) token(context).orEmpty() else apiKey}")
+            val authorizationToken = if (authenticated) token(context)?.takeIf { it.isNotBlank() } ?: apiKey else apiKey
+            setRequestProperty("Authorization", "Bearer $authorizationToken")
             if (body != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", contentType)
@@ -179,7 +180,7 @@ object CommunityUploadRepository {
         val safeQuery = query.trim().filter { it.isLetterOrDigit() || it in "_.-" }.take(24)
         require(safeQuery.length >= 2) { "Enter at least two letters or digits." }
         val q = URLEncoder.encode(safeQuery, "UTF-8")
-        val rows = JSONArray(request(context, "/rest/v1/hexarhythm_public_profiles?select=auth_user_id,public_user_id,username,avatar_url,description,pronouns&or=(username.ilike.*$q*,public_user_id.eq.$q)&order=username.asc&limit=20", authenticated = true))
+        val rows = JSONArray(request(context, "/rest/v1/hexarhythm_public_profiles?select=auth_user_id,public_user_id,username,avatar_url,description,pronouns&or=(username.ilike.*$q*,public_user_id.eq.$q)&order=username.asc&limit=20", authenticated = false))
         buildList {
             for (i in 0 until rows.length()) {
                 val row = rows.optJSONObject(i) ?: continue
@@ -190,7 +191,7 @@ object CommunityUploadRepository {
 
     suspend fun loadProfileUploads(context: Context, ownerId: String): List<CommunityTrack> = withContext(Dispatchers.IO) {
         val owner = URLEncoder.encode(ownerId, "UTF-8")
-        val raw = request(context, "/rest/v1/community_tracks?select=*&uploader_id=eq.$owner&profile_visible=eq.true&order=created_at.desc&limit=100", authenticated = true)
+        val raw = request(context, "/rest/v1/community_tracks?select=*&uploader_id=eq.$owner&profile_visible=eq.true&order=created_at.desc&limit=100", authenticated = false)
         val array = JSONArray(raw)
         buildList {
             for (i in 0 until array.length()) {

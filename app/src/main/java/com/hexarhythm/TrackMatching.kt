@@ -25,6 +25,31 @@ object TrackMatcher {
         }
     }
 
+    /** Typo-tolerant ranking for user-entered catalogue searches. */
+    fun rankSearch(query: String, candidates: Iterable<Track>): List<Match> {
+        val normalizedQuery = normalize(query)
+        if (normalizedQuery.isBlank()) return emptyList()
+        return candidates.mapNotNull { track ->
+            val title = normalize(track.title)
+            val artist = normalize(track.artist)
+            val combined = "$title $artist"
+            val exact = when {
+                title == normalizedQuery -> 100
+                title.startsWith(normalizedQuery) -> 96
+                title.contains(normalizedQuery) -> 92
+                artist == normalizedQuery -> 90
+                combined.contains(normalizedQuery) -> 86
+                else -> 0
+            }
+            val fuzzyTitle = similarity(normalizedQuery, title)
+            val fuzzyArtist = similarity(normalizedQuery, artist)
+            val fuzzyCombined = similarity(normalizedQuery, combined)
+            val fuzzy = (maxOf(fuzzyTitle, fuzzyArtist * 0.94, fuzzyCombined * 0.98) * 84).roundToInt()
+            val score = maxOf(exact, fuzzy)
+            if (score >= 42) Match(track, score) else null
+        }.sortedWith(compareByDescending<Match> { it.score }.thenBy { it.track.title.lowercase(Locale.ROOT) })
+    }
+
     fun score(target: Track, candidate: Track): Int? {
         val targetIsrc = target.isrc.normalizedIsrc()
         val candidateIsrc = candidate.isrc.normalizedIsrc()
