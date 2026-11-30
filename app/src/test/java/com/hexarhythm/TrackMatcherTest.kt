@@ -47,8 +47,6 @@ class TrackMatcherTest {
             listOf(track(source = "Audius"), track(source = "Other")), setOf("AUDIUS"))
         assertEquals(listOf("Other"), ranked.map { it.track.source })
     }
-}
-
 
     @Test fun alternateProviderExclusionUsesStableExtensionIdWhenNamesCollide() {
         val target = track()
@@ -68,3 +66,4 @@ class TrackMatcherTest {
         )
         assertEquals("community_uploads", community.providerKey)
     }
+}
