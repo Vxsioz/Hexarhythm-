@@ -137,6 +137,17 @@ class LyricsParserTest {
     }
 
     @Test
+    fun removesInlineEnhancedLrcWordTimestamps() {
+        val lines = LyricsRepository.parseLrc(
+            "[00:01.00]<00:01.20>Hello <00:01.60>there"
+        )
+
+        assertEquals(1, lines.size)
+        assertEquals(1000L, lines.single().timestampMs)
+        assertEquals("Hello there", lines.single().text)
+    }
+
+    @Test
     fun sortsLinesByTimestamp() {
         val lines = LyricsRepository.parseLrc(
             "[00:05.00]Later\n[00:02.00]Earlier"
