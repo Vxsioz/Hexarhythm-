@@ -70,6 +70,9 @@ object LyricsRepository {
                     track.artist,
                     candidate.optString("trackName"),
                     candidate.optString("artistName")
+                ) && isCompatibleDuration(
+                    duration.toDouble(),
+                    candidate.optDouble("duration", -1.0)
                 )
             }
             .maxByOrNull { candidate ->
@@ -115,6 +118,16 @@ object LyricsRepository {
             matchedArtist.contains(targetArtist) || targetArtist.contains(matchedArtist)
 
         return titleMatches && artistMatches
+    }
+
+
+    internal fun isCompatibleDuration(
+        targetDurationSeconds: Double,
+        candidateDurationSeconds: Double
+    ): Boolean {
+        if (targetDurationSeconds <= 0.0 || candidateDurationSeconds <= 0.0) return true
+        val allowedDifference = maxOf(15.0, targetDurationSeconds * 0.05)
+        return kotlin.math.abs(targetDurationSeconds - candidateDurationSeconds) <= allowedDifference
     }
 
     private fun requestObject(url: String): JSONObject? {
