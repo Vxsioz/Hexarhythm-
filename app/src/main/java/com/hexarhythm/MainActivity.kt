@@ -600,23 +600,16 @@ fun HexarhythmApp() {
         ) {
             if (!isPlayerExpanded) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(Brush.horizontalGradient(listOf(Color(0xFF0E2B66), Color(0xFF3A1F7A), Color(0xFF14081F), Ink)))
-                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(
-                        painter = painterResource(R.drawable.hexarhythm_logo),
-                        contentDescription = "Hexarhythm app logo",
-                        modifier = Modifier.size(58.dp)
-                    )
-                    Spacer(Modifier.width(12.dp))
+                    Image(painter = painterResource(R.drawable.hexarhythm_logo), contentDescription = "Hexarhythm app logo", modifier = Modifier.size(46.dp))
+                    Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text("HEXARHYTHM", fontSize = 16.sp, fontWeight = FontWeight.Black, letterSpacing = 1.25.sp, maxLines = 1, softWrap = false)
                         Text("YOUR SOUND. YOUR SPACE.", color = Color(0xFFC9B7E8), fontSize = 8.sp, letterSpacing = 1.sp, maxLines = 1, softWrap = false)
                     }
-                    Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = Color(0xFFC5A5FF), modifier = Modifier.size(23.dp))
+                    ProfileAvatarButton(onClick = { selectedTab = "Profile" })
                 }
             }
             if (!(selectedTrack != null && isPlayerExpanded)) {
@@ -840,6 +833,11 @@ fun HexarhythmApp() {
                             onFavorite = { track -> toggleFavorite(track) },
                             isFavorite = { track -> favorites.any { it.id == track.id } }
                         )
+                    }
+                }
+                "Profile" -> {
+                    Column(Modifier.weight(1f)) {
+                        ProfileSettingsScreen(onBack = { selectedTab = "Home" })
                     }
                 }
                 "Library" -> {
