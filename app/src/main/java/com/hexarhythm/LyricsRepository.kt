@@ -142,7 +142,7 @@ object LyricsRepository {
     }
 
     internal fun parseLrc(source: String): List<LyricLine> {
-        val pattern = Regex("\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?\\]")
+        val pattern = Regex("\\[(\\d{1,4}):(\\d{2})(?:\\.(\\d{1,3}))?\\]")
         val offset = Regex("(?im)^\\s*\\[offset:([+-]?\\d+)\\]\\s*$")
             .find(source)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
         return source.lines().flatMap { line ->
