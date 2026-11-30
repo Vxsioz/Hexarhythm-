@@ -64,6 +64,14 @@ object ExtensionManager {
     private const val PREFERENCES = "hexarhythm_extensions"
     private const val ENABLED_KEY = "enabled_extension_ids"
     private const val ORDER_KEY = "extension_order"
+    @Volatile private var activeIds: Set<String> = setOf("local_files", "audius", "apple_music", "community_uploads")
+
+    fun initialize(context: Context) {
+        activeIds = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            .getStringSet(ENABLED_KEY, null)?.toSet() ?: activeIds
+    }
+
+    fun isEnabled(id: String): Boolean = id in activeIds
 
     private val builtIns = listOf(
         ExtensionManifest(
@@ -133,6 +141,16 @@ object ExtensionManager {
             limitation = "Playback availability depends on Deezer developer and partner permissions."
         ),
         ExtensionManifest(
+            id = "local_files",
+            name = "Local music",
+            version = "1.0.0",
+            description = "Play audio files imported into this device.",
+            kind = ExtensionKind.AUDIO_SOURCE,
+            capabilities = setOf(ExtensionCapability.AUDIO_STREAM),
+            permissions = setOf(ExtensionPermission.LOCAL_MEDIA),
+            integrationState = ExtensionIntegrationState.READY
+        ),
+        ExtensionManifest(
             id = "audius",
             name = "Audius",
             version = "1.0.0",
@@ -180,7 +198,7 @@ object ExtensionManager {
     fun enabledIds(context: Context): Set<String> {
         val stored = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
             .getStringSet(ENABLED_KEY, null)
-        return stored?.toSet() ?: setOf("audius", "apple_music", "community_uploads")
+        return stored?.toSet() ?: setOf("local_files", "audius", "apple_music", "community_uploads")
     }
 
     fun isEnabled(context: Context, id: String): Boolean = id in enabledIds(context)
@@ -193,6 +211,7 @@ object ExtensionManager {
             .edit()
             .putStringSet(ENABLED_KEY, updated)
             .apply()
+        activeIds = updated.toSet()
     }
 
     fun ordered(context: Context): List<ExtensionManifest> {

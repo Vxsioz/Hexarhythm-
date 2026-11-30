@@ -53,8 +53,8 @@ object CatalogRepository {
         }
 
         val result = coroutineScope {
-            val audius = async { runCatching { searchProviders[0].search(normalized) } }
-            val apple = async { runCatching { searchProviders[1].search(normalized) } }
+            val audius = async { runCatching { if (ExtensionManager.isEnabled("audius")) searchProviders[0].search(normalized) else emptyList() } }
+            val apple = async { runCatching { if (ExtensionManager.isEnabled("apple_music")) searchProviders[1].search(normalized) else emptyList() } }
             val audiusResult = audius.await()
             val appleResult = apple.await()
             CatalogSearchResult(
@@ -82,7 +82,7 @@ object CatalogRepository {
             trendingCache?.takeIf { System.currentTimeMillis() - it.savedAt < TRENDING_CACHE_MS }
                 ?.let { return it.value }
         }
-        val tracks = AudiusCatalogProvider.trending()
+        val tracks = if (ExtensionManager.isEnabled("audius")) AudiusCatalogProvider.trending() else emptyList()
         if (tracks.isNotEmpty()) {
             synchronized(searchCache) {
                 trendingCache = CacheEntry(tracks, System.currentTimeMillis())

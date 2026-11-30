@@ -38,7 +38,7 @@ private class AudiusAudioProvider : AudioSourceProvider {
 }
 
 private class CommunityUploadAudioProvider : AudioSourceProvider {
-    override val id = "community"
+    override val id = "community_uploads"
 
     override fun supports(track: Track): Boolean =
         track.streamUrl.contains("/storage/v1/object/public/community-audio/")
@@ -54,11 +54,14 @@ object AudioSourceRegistry {
         AudiusAudioProvider()
     )
 
+    private fun activeProviders(): List<AudioSourceProvider> =
+        providers.filter { ExtensionManager.isEnabled(it.id) }
+
     fun providerFor(track: Track): String? =
-        providers.firstOrNull { it.supports(track) && it.resolve(track) != null }?.id
+        activeProviders().firstOrNull { it.supports(track) && it.resolve(track) != null }?.id
 
     fun resolve(track: Track): Uri? {
-        val provider = providers.firstOrNull { it.supports(track) } ?: return null
+        val provider = activeProviders().firstOrNull { it.supports(track) } ?: return null
         return provider.resolve(track)
     }
 

@@ -10,7 +10,7 @@ import java.io.File
 class HexarhythmApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
-        ExtensionManager.all()
+        ExtensionManager.initialize(this)
     }
 
     override fun newImageLoader(): ImageLoader {
