@@ -17,8 +17,28 @@ data class Track(
     val streamUrl: String,
     val source: String = "Audius",
     val externalUrl: String? = null,
-    val isPreview: Boolean = false
-)
+    val isPreview: Boolean = false,
+    val album: String = "",
+    val isrc: String? = null
+) {
+    /** Stable identity across catalogue providers; never depends on a temporary stream URL. */
+    val identityKey: String
+        get() {
+            val code = isrc?.trim()?.uppercase(java.util.Locale.ROOT)?.takeIf { it.isNotBlank() }
+            if (code != null) return "isrc:$code"
+            fun normalize(value: String): String =
+                java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC)
+                    .lowercase(java.util.Locale.ROOT)
+                    .replace(Regex("[^\\p{L}\\p{N}]"), "")
+            val titleKey = normalize(title)
+            val artistKey = normalize(artist)
+            return if (titleKey.isNotBlank() && artistKey.isNotBlank()) {
+                "track:$titleKey|$artistKey"
+            } else {
+                "provider:$source:$id"
+            }
+        }
+}
 
 object AudiusRepository {
     private const val BASE_URL = "https://api.audius.co/v1"
