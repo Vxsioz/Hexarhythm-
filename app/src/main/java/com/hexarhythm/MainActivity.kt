@@ -214,6 +214,7 @@ fun HexarhythmApp() {
     val fallbackInProgress = remember { mutableSetOf<String>() }
     var activeFallbackTrackId by remember { mutableStateOf<String?>(null) }
     val playbackScope = rememberCoroutineScope()
+    val queueResolutionSemaphore = remember { Semaphore(3) }
     var isSearching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -654,7 +655,6 @@ fun HexarhythmApp() {
     }
 
     val queueResolutionMutex = remember { kotlinx.coroutines.sync.Mutex() }
-    val queueResolutionSemaphore = remember { Semaphore(3) }
 
     fun enqueueResolvedTrack(track: Track, playImmediatelyNext: Boolean) {
         val controller = player ?: return
