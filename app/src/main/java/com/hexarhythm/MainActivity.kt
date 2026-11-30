@@ -569,7 +569,6 @@ fun HexarhythmApp() {
                 selectedTrack = track
                 playbackTracks[track.id] = track
                 queueContext?.forEach { playbackTracks[it.id] = it }
-                fallbackAttempts.remove(track.id)
                 TrackStore.addRecent(context, track)
                 recentlyPlayed = TrackStore.loadRecentTracks(context)
                 val controller = player ?: run {
