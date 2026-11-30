@@ -13,6 +13,9 @@ object TrackMatcher {
         candidates.mapNotNull { candidate -> score(target, candidate)?.let { Match(candidate, it) } }
             .sortedWith(
                 compareByDescending<Match> { it.score }
+                    // Prefer full-length audio over metadata-only or preview entries on equal matches.
+                    .thenBy { if (it.track.isPreview) 1 else 0 }
+                    .thenBy { if (it.track.streamUrl.isBlank()) 1 else 0 }
                     .thenBy { it.track.providerKey }
                     .thenBy { it.track.id }
             )

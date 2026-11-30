@@ -51,6 +51,22 @@ class TrackMatcherTest {
         assertEquals("Same album", TrackMatcher.rank(target, listOf(otherAlbum, sameAlbum)).first().track.source)
     }
 
+    @Test fun playableFullLengthSourceRanksAheadOfMetadataOnlyMatch() {
+        val target = track(isrc = "USUG11100001")
+        val metadataOnly = track(source = "Apple Music", isrc = "USUG11100001").copy(streamUrl = "")
+        val playable = track(source = "Audius", isrc = "USUG11100001")
+        val ranked = TrackMatcher.rank(target, listOf(metadataOnly, playable))
+        assertEquals("Audius", ranked.first().track.source)
+    }
+
+    @Test fun fullLengthSourceRanksAheadOfPreviewForSameRecording() {
+        val target = track(isrc = "USUG11100001")
+        val preview = track(source = "Preview", isrc = "USUG11100001").copy(isPreview = true)
+        val fullLength = track(source = "Full", isrc = "USUG11100001")
+        val ranked = TrackMatcher.rank(target, listOf(preview, fullLength))
+        assertEquals("Full", ranked.first().track.source)
+    }
+
     @Test fun rankingUsesStableProviderIdentityForTies() {
         val target = track()
         val second = track(source = "Provider").copy(id = "ext:z_provider:track")
