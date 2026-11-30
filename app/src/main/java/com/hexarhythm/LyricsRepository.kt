@@ -251,8 +251,15 @@ object LyricsRepository {
                     val start = timestamp(match)
                     val nextStart = wordMatches.getOrNull(index + 1)?.range?.first ?: body.length
                     val segment = body.substring(match.range.last + 1, nextStart)
-                    if (start != null && segment.isNotBlank()) {
-                        words += LyricWord(start, segment)
+                    if (segment.isNotBlank()) {
+                        if (start != null) {
+                            words += LyricWord(start, segment)
+                        } else if (words.isNotEmpty()) {
+                            val previous = words.removeAt(words.lastIndex)
+                            words += previous.copy(text = previous.text + segment)
+                        } else {
+                            words += LyricWord(timestamp(firstLineMatch) ?: 0L, segment)
+                        }
                     }
                 }
             }
