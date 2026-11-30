@@ -80,7 +80,9 @@ object AudiusRepository {
                             genre = item.optString("genre"),
                             artworkUrl = artwork,
                             durationSeconds = item.optInt("duration", 0),
-                            streamUrl = "$BASE_URL/tracks/$id/stream?app_name=$APP_NAME"
+                            streamUrl = "$BASE_URL/tracks/$id/stream?app_name=$APP_NAME",
+                            album = item.optString("album"),
+                            isrc = item.optString("isrc").takeIf { it.isNotBlank() }
                         )
                     )
                 }
@@ -118,7 +120,9 @@ object AudiusRepository {
                         genre = item.optString("genre"),
                         artworkUrl = artwork,
                         durationSeconds = item.optInt("duration", 0),
-                        streamUrl = "$BASE_URL/tracks/$id/stream?app_name=$APP_NAME"
+                        streamUrl = "$BASE_URL/tracks/$id/stream?app_name=$APP_NAME",
+                        album = item.optString("album"),
+                        isrc = item.optString("isrc").takeIf { it.isNotBlank() }
                     ))
                 }
             }
@@ -166,12 +170,14 @@ object AppleMusicRepository {
                         title = item.optString("trackName").ifBlank { "Unknown track" },
                         artist = item.optString("artistName").ifBlank { "Unknown artist" },
                         genre = item.optString("primaryGenreName"),
-                        artworkUrl = null,
+                        artworkUrl = artwork,
                         durationSeconds = (item.optLong("trackTimeMillis", 0L) / 1000L).toInt(),
                         streamUrl = "",
                         source = "Apple Music",
                         externalUrl = storeUrl,
-                        isPreview = false
+                        isPreview = false,
+                        album = item.optString("collectionName"),
+                        isrc = item.optString("isrc").takeIf { it.isNotBlank() }
                     ))
                 }
             }
