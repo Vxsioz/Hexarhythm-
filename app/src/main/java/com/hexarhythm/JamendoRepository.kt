@@ -40,6 +40,34 @@ object JamendoRepository {
         } finally { connection.disconnect() }
     }
 
+    /** Jamendo's official chart endpoint, filtered through the same rights and duration checks. */
+    suspend fun trendingTracks(): List<Track> = withContext(Dispatchers.IO) {
+        if (clientId.isBlank()) return@withContext emptyList()
+        val address = "https://api.jamendo.com/v3.0/charts/track/?client_id=" +
+            URLEncoder.encode(clientId, "UTF-8") + "&format=json&limit=25&include=licenses&audioformat=mp32"
+        val connection = (URL(address).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 10000
+            readTimeout = 15000
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", "Hexarhythm/1.0 Android")
+            instanceFollowRedirects = false
+        }
+        try {
+            val status = connection.responseCode
+            val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) throw IllegalStateException("Jamendo charts request failed ($status)")
+            val results = JSONObject(body).optJSONArray("results") ?: return@withContext emptyList()
+            buildList {
+                for (i in 0 until results.length()) {
+                    val item = results.optJSONObject(i) ?: continue
+                    parseTrack(item)?.let(::add)
+                }
+            }.distinctBy { it.id }
+        } finally { connection.disconnect() }
+    }
+
     internal fun parseTrack(item: JSONObject): Track? {
         val id = item.opt("id")?.toString()?.takeIf { it.matches(Regex("[0-9]{1,20}")) } ?: return null
         val title = item.optString("name").trim().takeIf { it.isNotBlank() } ?: return null

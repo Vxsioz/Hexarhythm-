@@ -309,8 +309,10 @@ object CatalogRepository {
         synchronized(searchCache) {
             trendingCache?.takeIf { System.currentTimeMillis() - it.savedAt < TRENDING_CACHE_MS }?.let { return it.value }
         }
-        val candidates = (if (ExtensionManager.isEnabled("audius")) AudiusCatalogProvider.trending() else emptyList()) +
-            ProviderRuntime.trending().tracks.take(10)
+        val audius = runCatching { if (ExtensionManager.isEnabled("audius")) AudiusCatalogProvider.trending() else emptyList() }.getOrDefault(emptyList())
+        val jamendo = runCatching { if (ExtensionManager.isEnabled("jamendo")) JamendoRepository.trendingTracks() else emptyList() }.getOrDefault(emptyList())
+        val extensions = runCatching { ProviderRuntime.trending().tracks.take(10) }.getOrDefault(emptyList())
+        val candidates = audius + jamendo + extensions
         // Home only advertises songs that can actually be played in full.
         val tracks = partition(candidates).playable
         if (tracks.isNotEmpty()) synchronized(searchCache) {

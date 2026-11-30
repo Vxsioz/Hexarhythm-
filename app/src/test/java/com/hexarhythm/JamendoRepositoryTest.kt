@@ -31,6 +31,19 @@ class JamendoRepositoryTest {
         assertTrue(PlaybackPolicy.isEligible(track))
     }
 
+    @Test fun chartTrackUsesTheSameLicenseAndFullLengthRequirements() {
+        val chartTrack = JSONObject()
+            .put("id", 9876).put("name", "Trending Song").put("artist_name", "Chart Artist")
+            .put("duration", 205).put("audio", "https://cdn.example.org/trending.mp3")
+            .put("license_ccurl", "https://creativecommons.org/licenses/by-sa/4.0/")
+        val accepted = JamendoRepository.parseTrack(chartTrack)
+        assertNotNull(accepted)
+        assertEquals("jamendo:9876", accepted!!.id)
+        assertNull(JamendoRepository.parseTrack(JSONObject(chartTrack.toString())
+            .put("license_ccurl", "https://creativecommons.org/licenses/by-nc/4.0/")))
+        assertNull(JamendoRepository.parseTrack(JSONObject(chartTrack.toString()).put("duration", 30)))
+    }
+
     @Test fun rejectsMissingLicenseShortTracksAndUnsafeStreams() {
         val base = JSONObject().put("id", 1).put("name", "Song").put("artist_name", "Artist")
             .put("duration", 180).put("audio", "https://cdn.example.org/song.mp3")
