@@ -14,6 +14,10 @@ create table if not exists public.community_tracks (
   created_at timestamptz not null default now()
 );
 
+-- Add this before creating the insert policy so rerunning setup on an older project is safe.
+alter table public.community_tracks
+  add column if not exists rights_confirmed boolean not null default false;
+
 create table if not exists public.community_track_stars (
   track_id uuid not null references public.community_tracks(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
