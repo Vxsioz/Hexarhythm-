@@ -31,7 +31,7 @@ object TrackStore {
                     isrc = item.optString("isrc").takeIf { it.isNotBlank() }
                 ))
             }
-        }
+        }.distinctBy { it.identityKey }
     }
 
 
@@ -135,7 +135,7 @@ object TrackStore {
                     Playlist(
                         id = item.optString("id"),
                         name = item.optString("name"),
-                        tracks = (0 until tracks.length()).mapNotNull { tracks.optJSONObject(it)?.let(::trackFromJson) }
+                        tracks = (0 until tracks.length()).mapNotNull { tracks.optJSONObject(it)?.let(::trackFromJson) }.distinctBy { it.identityKey }
                     )
                 )
             }
@@ -148,7 +148,7 @@ object TrackStore {
             array.put(JSONObject().apply {
                 put("id", playlist.id)
                 put("name", playlist.name)
-                put("tracks", JSONArray().also { list -> playlist.tracks.forEach { list.put(trackToJson(it)) } })
+                put("tracks", JSONArray().also { list -> playlist.tracks.distinctBy { it.identityKey }.forEach { list.put(trackToJson(it)) } })
             })
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PLAYLISTS, array.toString()).apply()
