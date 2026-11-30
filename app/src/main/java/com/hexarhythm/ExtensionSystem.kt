@@ -118,13 +118,13 @@ object ExtensionManager {
             id = "soundcloud",
             name = "SoundCloud",
             version = "1.0.0",
-            description = "Public SoundCloud catalogue discovery using the official API when app credentials and usage approval are available.",
+            description = "Potential SoundCloud integration pending API credentials and explicit licensing for Hexarhythm’s multi-provider streaming use.",
             kind = ExtensionKind.MUSIC_SERVICE,
-            capabilities = setOf(ExtensionCapability.CATALOG_SEARCH),
+            capabilities = emptySet(),
             permissions = setOf(ExtensionPermission.NETWORK),
             integrationState = ExtensionIntegrationState.REQUIRES_OFFICIAL_API,
             isOfficialService = true,
-            limitation = "Not connected yet. SoundCloud requires an Artist Pro subscription to register API credentials. Public-resource Client Credentials can avoid listener sign-in, but the client secret must stay on a trusted backend; API Terms restrict commercial use and require approval of the intended use. No stream or playback capability is advertised until authorized and implemented."
+            limitation = "Blocked pending explicit written authorization. SoundCloud requires an Artist Pro subscription to register API credentials, and Client Credentials still require a server-side client secret. More importantly, SoundCloud’s API Terms prohibit an alternative on-demand service that aggregates and streams tracks from multiple uploaders or combines SoundCloud streams with other services unless that use is explicitly licensed. Hexarhythm must not enable this provider without that authorization. No catalogue-search or playback capability is currently enabled."
         ),
         ExtensionManifest(
             id = "apple_music",

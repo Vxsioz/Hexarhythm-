@@ -39,13 +39,15 @@ class ExtensionSystemTest {
     }
 
     @Test
-    fun soundcloudIsNotAdvertisedAsPlayableBeforeOfficialApiApproval() {
+    fun soundcloudRemainsDisabledUntilAggregationUseIsExplicitlyLicensed() {
         val soundcloud = ExtensionManager.find("soundcloud")!!
         assertEquals(ExtensionIntegrationState.REQUIRES_OFFICIAL_API, soundcloud.integrationState)
-        assertTrue(ExtensionCapability.CATALOG_SEARCH in soundcloud.capabilities)
+        assertTrue(ExtensionCapability.CATALOG_SEARCH !in soundcloud.capabilities)
         assertTrue(ExtensionCapability.AUDIO_STREAM !in soundcloud.capabilities)
         assertTrue(soundcloud.limitation.orEmpty().contains("Artist Pro"))
-        assertTrue(soundcloud.limitation.orEmpty().contains("trusted backend"))
+        assertTrue(soundcloud.limitation.orEmpty().contains("server-side client secret"))
+        assertTrue(soundcloud.limitation.orEmpty().contains("multiple uploaders"))
+        assertTrue(soundcloud.limitation.orEmpty().contains("explicitly licensed"))
     }
 
     @Test
