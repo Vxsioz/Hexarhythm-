@@ -60,6 +60,34 @@ class LyricsParserTest {
         assertEquals("Long recording", lines.single().text)
     }
 
+
+    @Test
+    fun rejectsLyricsFromDifferentArtists() {
+        assertTrue(
+            !LyricsRepository.isCompatibleSearchResult(
+                "Stay", "Rihanna", "Stay", "The Kid LAROI"
+            )
+        )
+    }
+
+    @Test
+    fun acceptsMatchingArtistWithFeaturingCredit() {
+        assertTrue(
+            LyricsRepository.isCompatibleSearchResult(
+                "Stay", "Rihanna", "Stay", "Rihanna feat. Mikky Ekko"
+            )
+        )
+    }
+
+    @Test
+    fun rejectsDifferentSongTitlesEvenWhenArtistMatches() {
+        assertTrue(
+            !LyricsRepository.isCompatibleSearchResult(
+                "Hello", "Adele", "Rolling in the Deep", "Adele"
+            )
+        )
+    }
+
     @Test
     fun sortsLinesByTimestamp() {
         val lines = LyricsRepository.parseLrc(
