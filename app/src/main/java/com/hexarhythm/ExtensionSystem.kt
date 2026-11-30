@@ -64,7 +64,7 @@ object ExtensionManager {
     private const val PREFERENCES = "hexarhythm_extensions"
     private const val ENABLED_KEY = "enabled_extension_ids"
     private const val ORDER_KEY = "extension_order"
-    @Volatile private var activeIds: Set<String> = setOf("local_files", "audius", "internet_archive", "apple_music", "community_uploads")
+    @Volatile private var activeIds: Set<String> = setOf("local_files", "audius", "internet_archive", "apple_music", "community_uploads", "jamendo")
 
     fun initialize(context: Context) {
         val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
@@ -171,6 +171,18 @@ object ExtensionManager {
             isOfficialService = true
         ),
         ExtensionManifest(
+            id = "jamendo",
+            name = "Jamendo",
+            version = "1.0.0",
+            description = "Search and stream independent music with explicit permissive licensing.",
+            kind = ExtensionKind.MUSIC_SERVICE,
+            capabilities = setOf(ExtensionCapability.CATALOG_SEARCH, ExtensionCapability.AUDIO_STREAM),
+            permissions = setOf(ExtensionPermission.NETWORK),
+            integrationState = ExtensionIntegrationState.PARTIAL,
+            isOfficialService = true,
+            limitation = "Requires a Jamendo developer client ID. Only Public Domain, CC0, CC BY and CC BY-SA tracks are eligible; production use must follow Jamendo API and license terms."
+        ),
+        ExtensionManifest(
             id = "internet_archive",
             name = "Internet Archive",
             version = "1.0.0",
@@ -214,7 +226,7 @@ object ExtensionManager {
     fun enabledIds(context: Context): Set<String> {
         val stored = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
             .getStringSet(ENABLED_KEY, null)
-        return stored?.toSet() ?: setOf("local_files", "audius", "apple_music", "community_uploads")
+        return stored?.toSet() ?: setOf("local_files", "audius", "apple_music", "community_uploads", "jamendo")
     }
 
     fun isEnabled(context: Context, id: String): Boolean = id in enabledIds(context)
