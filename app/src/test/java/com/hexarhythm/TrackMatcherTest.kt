@@ -98,8 +98,8 @@ class TrackMatcherTest {
         val typo = track(title = "Blinding Light", artist = "The Weeknd", source = "Typo")
         val unrelated = track(title = "Shape of You", artist = "Ed Sheeran", source = "Unrelated")
         val ranked = TrackMatcher.rankSearch("Blinding Lgihts", listOf(unrelated, typo, exact))
-        assertEquals("1", ranked.first().track.id)
-        assertTrue(ranked.any { it.track.id == "2" })
-        assertFalse(ranked.any { it.track.id == "3" })
+        assertEquals("Exact", ranked.first().track.source)
+        assertTrue(ranked.any { it.track.source == "Typo" })
+        assertFalse(ranked.any { it.track.source == "Unrelated" })
     }
 }
