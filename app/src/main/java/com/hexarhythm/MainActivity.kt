@@ -100,6 +100,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -990,8 +993,25 @@ fun HexarhythmApp() {
                                         items(lyrics!!.lines.size) { index ->
                                             val line = lyrics!!.lines[index]
                                             val active = lyrics!!.isSynced && index == activeLyricIndex
+                                            val activeWordIndex = if (active) {
+                                                LyricsRepository.findActiveWordIndex(line.wordTimestamps, playbackPosition)
+                                            } else -1
+                                            val lyricText = if (line.wordTimestamps.isNotEmpty()) {
+                                                buildAnnotatedString {
+                                                    line.wordTimestamps.forEachIndexed { wordIndex, word ->
+                                                        if (wordIndex > 0) append(" ")
+                                                        if (wordIndex == activeWordIndex) {
+                                                            withStyle(SpanStyle(color = Violet, background = Violet.copy(alpha = 0.18f), fontWeight = FontWeight.Bold)) {
+                                                                append(word.text)
+                                                            }
+                                                        } else {
+                                                            append(word.text)
+                                                        }
+                                                    }
+                                                }
+                                            } else buildAnnotatedString { append(line.text) }
                                             Text(
-                                                line.text,
+                                                lyricText,
                                                 color = if (active) Color.White else Muted,
                                                 fontSize = if (active) 23.sp else 18.sp,
                                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
