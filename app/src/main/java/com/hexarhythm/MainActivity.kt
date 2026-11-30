@@ -1157,8 +1157,6 @@ fun HexarhythmApp() {
                                     Text("Publisher: ${candidate.publisher}", modifier = Modifier.padding(top = 8.dp))
                                     Text("Version: ${candidate.version}", color = Muted, fontSize = 12.sp)
                                     Text("Requested permissions: ${candidate.permissions.joinToString { it.name }}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-                                    if (candidate.adFree) Text("Provider is listed as commercial-free.", color = Violet, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
-                                    if (!candidate.accountRequired) Text("No listener account is required.", color = Violet, fontSize = 11.sp)
                                     Text("This package only declares provider metadata. Downloaded code is never executed.", color = Color(0xFFFFC477), fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
                                 }
                             },
