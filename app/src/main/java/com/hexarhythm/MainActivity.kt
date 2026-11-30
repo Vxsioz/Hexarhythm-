@@ -194,6 +194,12 @@ fun HexarhythmApp() {
     var selectedTab by remember { mutableStateOf("Home") }
     var extensionRevision by remember { mutableStateOf(0) }
     var query by remember { mutableStateOf("") }
+    var profileQuery by remember { mutableStateOf("") }
+    var publicProfileResults by remember { mutableStateOf<List<CommunityPublicProfile>>(emptyList()) }
+    var selectedPublicProfile by remember { mutableStateOf<CommunityPublicProfile?>(null) }
+    var previewProfileTracks by remember { mutableStateOf<List<CommunityTrack>>(emptyList()) }
+    var profileSearchLoading by remember { mutableStateOf(false) }
+    val profileSearchScope = rememberCoroutineScope()
     var searchResults by remember { mutableStateOf<List<Track>>(emptyList()) }
     var mainstreamResults by remember { mutableStateOf<List<Track>>(emptyList()) }
     var selectedTrack by remember { mutableStateOf<Track?>(null) }
@@ -636,6 +642,57 @@ fun HexarhythmApp() {
                             listOf("Trending", "Hip-Hop", "Electronic", "Rock", "Pop", "Lo-fi", "R&B", "Dance").forEach { suggestion ->
                                 AssistChip(onClick = { query = if (suggestion == "Trending") "" else suggestion }, label = { Text(suggestion) })
                             }
+                        }
+                        Text("PEOPLE", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, modifier = Modifier.padding(start = 22.dp, top = 4.dp, bottom = 4.dp))
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                            TextField(
+                                value = profileQuery,
+                                onValueChange = { profileQuery = it },
+                                modifier = Modifier.weight(1f),
+                                placeholder = { Text("Find people by username or ID", color = Muted) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(20.dp),
+                                colors = TextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent)
+                            )
+                            TextButton(enabled = profileQuery.trim().length >= 2 && !profileSearchLoading, onClick = {
+                                profileSearchScope.launch {
+                                    profileSearchLoading = true
+                                    runCatching { CommunityUploadRepository.searchPublicProfiles(context, profileQuery) }
+                                        .onSuccess { publicProfileResults = it }
+                                        .onFailure { searchError = it.message ?: "Could not search profiles." }
+                                    profileSearchLoading = false
+                                }
+                            }) { Text(if (profileSearchLoading) "..." else "SEARCH", color = Violet) }
+                        }
+                        if (publicProfileResults.isNotEmpty()) {
+                            LazyRow(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                items(publicProfileResults, key = { it.authUserId }) { person ->
+                                    Column(
+                                        Modifier.width(82.dp).clickable {
+                                            profileSearchScope.launch {
+                                                profileSearchLoading = true
+                                                runCatching { CommunityUploadRepository.loadProfileUploads(context, person.authUserId) }
+                                                    .onSuccess { previewProfileTracks = it; selectedPublicProfile = person }
+                                                    .onFailure { searchError = it.message ?: "Could not load this profile." }
+                                                profileSearchLoading = false
+                                            }
+                                        },
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Box(Modifier.size(58.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Violet, VioletDeep))), contentAlignment = Alignment.Center) {
+                                            if (!person.avatarUrl.isNullOrBlank()) AsyncImage(model = person.avatarUrl, contentDescription = "Open @${person.username} profile", modifier = Modifier.fillMaxSize().clip(CircleShape))
+                                            else Text(person.username.firstOrNull()?.uppercaseChar()?.toString() ?: "?", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        Text(person.username, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                        Text("ID ${person.publicId}", color = Muted, fontSize = 9.sp, maxLines = 1)
+                                    }
+                                }
+                            }
+                        } else if (profileQuery.trim().length >= 2 && !profileSearchLoading) {
+                            Text("Search for a username or public ID to find people.", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp))
+                        }
+                        selectedPublicProfile?.let { person ->
+                            PublicProfilePreviewDialog(person, previewProfileTracks, onDismiss = { selectedPublicProfile = null })
                         }
                         if (query.isBlank()) {
                             Text("RECENT SEARCHES", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, modifier = Modifier.padding(start = 22.dp, top = 8.dp, bottom = 6.dp))
