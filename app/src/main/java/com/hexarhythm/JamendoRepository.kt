@@ -59,7 +59,6 @@ object JamendoRepository {
         val license = value.trim().lowercase(Locale.ROOT).trimEnd('/')
         return license.matches(Regex("https?://creativecommons\\.org/licenses/by/[0-9.]+")) ||
             license.matches(Regex("https?://creativecommons\\.org/licenses/by-sa/[0-9.]+")) ||
-            license.endsWith("/publicdomain/zero/1.0") ||
-            license.endsWith("/publicdomain/mark/1.0")
+            license.matches(Regex("https?://creativecommons\\\\.org/publicdomain/(zero|mark)/1\\.0"))
     }
 }

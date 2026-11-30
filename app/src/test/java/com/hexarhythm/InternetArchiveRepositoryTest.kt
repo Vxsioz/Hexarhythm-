@@ -12,13 +12,13 @@ import org.junit.Test
 class InternetArchiveRepositoryTest {
     @Test
     fun acceptsOnlyPublicDomainAndPermissiveCreativeCommonsDeclarations() {
-        assertTrue(InternetArchiveRepository.isPermittedLicense("https://creativecommons.org/publicdomain/zero/1.0/", ""))
-        assertTrue(InternetArchiveRepository.isPermittedLicense("https://creativecommons.org/licenses/by/4.0/", ""))
-        assertTrue(InternetArchiveRepository.isPermittedLicense("https://creativecommons.org/licenses/by-sa/4.0/", ""))
-        assertTrue(InternetArchiveRepository.isPermittedLicense("", "Public Domain"))
-        assertFalse(InternetArchiveRepository.isPermittedLicense("https://creativecommons.org/licenses/by-nc/4.0/", ""))
-        assertFalse(InternetArchiveRepository.isPermittedLicense("https://creativecommons.org/licenses/by-nd/4.0/", ""))
-        assertFalse(InternetArchiveRepository.isPermittedLicense("", ""))
+        assertTrue(InternetArchiveRepository.isPermittedLicense("https://creativecommons.org/publicdomain/zero/1.0/"))
+        assertTrue(InternetArchiveRepository.isPermittedLicense("https://creativecommons.org/licenses/by/4.0/"))
+        assertTrue(InternetArchiveRepository.isPermittedLicense("https://creativecommons.org/licenses/by-sa/4.0/"))
+        assertFalse(InternetArchiveRepository.isPermittedLicense("https://evil.example/publicdomain/zero/1.0/"))
+        assertFalse(InternetArchiveRepository.isPermittedLicense("https://creativecommons.org/licenses/by-nc/4.0/"))
+        assertFalse(InternetArchiveRepository.isPermittedLicense("https://creativecommons.org/licenses/by-nd/4.0/"))
+        assertFalse(InternetArchiveRepository.isPermittedLicense(""))
     }
 
     @Test
@@ -52,6 +52,15 @@ class InternetArchiveRepositoryTest {
             .put("licenseurl", "https://creativecommons.org/licenses/by/4.0/"))
             .put("files", JSONArray().put(JSONObject().put("name", "book.pdf").put("format", "PDF")))
         assertNull(InternetArchiveRepository.parseTrack("licensed-text", noAudio))
+    }
+
+    @Test
+    fun rejectsMissingOrShortDurationEvenWhenLicenseIsPermissive() {
+        val metadata = JSONObject().put("title", "Short").put("licenseurl", "https://creativecommons.org/licenses/by/4.0/")
+        val missing = JSONObject().put("metadata", metadata).put("files", JSONArray().put(JSONObject().put("name", "track.mp3")))
+        val short = JSONObject().put("metadata", metadata).put("files", JSONArray().put(JSONObject().put("name", "track.mp3").put("length", "32")))
+        assertNull(InternetArchiveRepository.parseTrack("missing-length", missing))
+        assertNull(InternetArchiveRepository.parseTrack("short-length", short))
     }
 
     @Test

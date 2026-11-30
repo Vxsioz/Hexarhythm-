@@ -31,7 +31,7 @@ object InternetArchiveRepository {
 
     internal fun parseTrack(identifier: String, item: JSONObject): Track? {
         val metadata = item.optJSONObject("metadata") ?: return null
-        if (!isPermittedLicense(metadata.optString("licenseurl"), metadata.optString("rights"))) return null
+        if (!isPermittedLicense(metadata.optString("licenseurl"))) return null
         val files = item.optJSONArray("files") ?: return null
         val audio = (0 until files.length()).mapNotNull { files.optJSONObject(it) }
             .filter { file ->
@@ -54,7 +54,7 @@ object InternetArchiveRepository {
             artist = artist,
             genre = metadata.optString("subject"),
             artworkUrl = "https://archive.org/services/img/$identifier",
-            durationSeconds = audio.optString("length").toDoubleOrNull()?.toInt()?.coerceAtLeast(0) ?: 0,
+            durationSeconds = duration,
             streamUrl = "https://archive.org/download/$identifier/$encodedPath",
             source = "Internet Archive",
             externalUrl = "https://archive.org/details/$identifier",
@@ -62,12 +62,11 @@ object InternetArchiveRepository {
         )
     }
 
-    internal fun isPermittedLicense(licenseUrl: String, rights: String): Boolean {
+    internal fun isPermittedLicense(licenseUrl: String): Boolean {
         val value = licenseUrl.trim().lowercase(Locale.ROOT).trimEnd('/')
-        val publicDomain = value.endsWith("/publicdomain/zero/1.0") || value.endsWith("/publicdomain/mark/1.0")
+        val publicDomain = Regex("^https?://creativecommons\\\\.org/publicdomain/(zero|mark)/1\\.0$").matches(value)
         val attribution = Regex("^https?://creativecommons\\.org/licenses/by(-sa)?/[0-9.]+$").matches(value)
-        val textRights = rights.trim().lowercase(Locale.ROOT)
-        return publicDomain || attribution || textRights == "public domain" || textRights == "cc0"
+        return publicDomain || attribution
     }
 
     private fun readHttps(address: String): String {

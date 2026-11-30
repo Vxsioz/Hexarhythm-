@@ -12,6 +12,8 @@ class JamendoRepositoryTest {
         assertFalse(JamendoRepository.isPermittedLicense("https://creativecommons.org/licenses/by-nc/4.0/"))
         assertFalse(JamendoRepository.isPermittedLicense("https://creativecommons.org/licenses/by-nd/4.0/"))
         assertFalse(JamendoRepository.isPermittedLicense(""))
+        assertFalse(JamendoRepository.isPermittedLicense("https://evil.example/publicdomain/zero/1.0"))
+        assertFalse(JamendoRepository.isPermittedLicense("https://evil.example/publicdomain/mark/1.0"))
     }
 
     @Test fun parsesLicensedFullTrackAndPreservesProviderIdentity() {
