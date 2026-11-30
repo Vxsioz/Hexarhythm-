@@ -148,6 +148,7 @@ fun CommunityUploadScreen(
             runCatching {
                 CommunityUploadRepository.upload(
                     context, uri, title, artist, selectedDuration, selectedSize, selectedMime,
+                    rightsConfirmed = true,
                     onProgress = { uploaded ->
                         uploadProgress = (uploaded.toFloat() / selectedSize.toFloat()).coerceIn(0f, 1f)
                     }
@@ -366,15 +367,16 @@ fun CommunityUploadScreen(
                 artworkUrl = null,
                 durationSeconds = item.durationSeconds,
                 streamUrl = item.streamUrl,
-                source = "Hexarhythm Community"
+                source = "Hexarhythm Community",
+                rightsConfirmed = item.rightsConfirmed
             )
-            Row(Modifier.fillMaxWidth().background(UploadPanel, RoundedCornerShape(16.dp)).clickable { scope.launch { runCatching { CommunityUploadRepository.recordPlay(context, item.id) } }; onPlay(track) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(UploadPanel, RoundedCornerShape(16.dp)).clickable(enabled = item.rightsConfirmed) { scope.launch { runCatching { CommunityUploadRepository.recordPlay(context, item.id) } }; onPlay(track) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp).background(Brush.linearGradient(listOf(Color(0xFF56348B), Color(0xFF171020))), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.MusicNote, null, tint = Color.White)
                 }
                 Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp)) {
                     Text(item.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text(item.artist + " · ${item.durationSeconds / 60}:${(item.durationSeconds % 60).toString().padStart(2, '0')}", color = UploadMuted, fontSize = 11.sp, maxLines = 1)
+                    Text(item.artist + " · ${item.durationSeconds / 60}:${(item.durationSeconds % 60).toString().padStart(2, '0')}" + if (item.rightsConfirmed) "" else " · Rights not confirmed", color = UploadMuted, fontSize = 11.sp, maxLines = 1)
                 }
                 IconButton(onClick = { onFavorite(track) }) {
                     Icon(if (isFavorite(track)) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, tint = if (isFavorite(track)) UploadViolet else UploadMuted)

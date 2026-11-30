@@ -25,7 +25,8 @@ data class CommunityTrack(
     val uploaderId: String,
     val createdAt: String,
     val profileVisible: Boolean = true,
-    val playsCount: Int = 0
+    val playsCount: Int = 0,
+    val rightsConfirmed: Boolean = false
 ) {
     val streamUrl: String
         get() = "${CommunityUploadRepository.baseUrl}/storage/v1/object/public/community-audio/$storagePath"
@@ -195,7 +196,7 @@ object CommunityUploadRepository {
         buildList {
             for (i in 0 until array.length()) {
                 val item = array.optJSONObject(i) ?: continue
-                add(CommunityTrack(item.optString("id"), item.optString("title"), item.optString("artist"), item.optString("storage_path"), item.optInt("duration_seconds"), item.optInt("star_count"), item.optString("uploader_id"), item.optString("created_at"), item.optBoolean("profile_visible", true), item.optInt("plays_count")))
+                add(CommunityTrack(item.optString("id"), item.optString("title"), item.optString("artist"), item.optString("storage_path"), item.optInt("duration_seconds"), item.optInt("star_count"), item.optString("uploader_id"), item.optString("created_at"), item.optBoolean("profile_visible", true), item.optInt("plays_count"), item.optBoolean("rights_confirmed", false)))
             }
         }
     }
@@ -250,7 +251,8 @@ object CommunityUploadRepository {
                     uploaderId = item.optString("uploader_id"),
                     createdAt = item.optString("created_at"),
                     profileVisible = item.optBoolean("profile_visible", true),
-                    playsCount = item.optInt("plays_count")
+                    playsCount = item.optInt("plays_count"),
+                    rightsConfirmed = item.optBoolean("rights_confirmed", false)
                 ))
             }
         }
@@ -264,9 +266,11 @@ object CommunityUploadRepository {
         durationSeconds: Int,
         fileSize: Long,
         mimeType: String,
+        rightsConfirmed: Boolean,
         onProgress: (Long) -> Unit = {}
     ): CommunityTrack = withContext(Dispatchers.IO) {
         val userId = currentUserId(context) ?: error("Sign in before uploading.")
+        require(rightsConfirmed) { "Confirm that you own this music or have permission to share it." }
         require(durationSeconds in 1..600) { "Uploads must be 10 minutes or shorter." }
         require(fileSize in 1..(45L * 1024L * 1024L)) { "File must be smaller than 45 MB." }
         val extension = when (mimeType.lowercase()) {
@@ -323,6 +327,7 @@ object CommunityUploadRepository {
             .put("artist", artist.trim().take(100))
             .put("storage_path", path)
             .put("duration_seconds", durationSeconds)
+            .put("rights_confirmed", true)
         try {
             val createdRows = JSONArray(request(
                 context,
@@ -334,7 +339,7 @@ object CommunityUploadRepository {
             ))
             val row = createdRows.optJSONObject(0)
                 ?: error("Upload completed but the public track record could not be loaded.")
-            CommunityTrack(row.optString("id"), row.optString("title"), row.optString("artist"), row.optString("storage_path"), row.optInt("duration_seconds"), row.optInt("star_count"), row.optString("uploader_id"), row.optString("created_at"))
+            CommunityTrack(row.optString("id"), row.optString("title"), row.optString("artist"), row.optString("storage_path"), row.optInt("duration_seconds"), row.optInt("star_count"), row.optString("uploader_id"), row.optString("created_at"), rightsConfirmed = row.optBoolean("rights_confirmed", false))
         } catch (failure: Exception) {
             runCatching {
                 val cleanup = JSONObject().put("prefixes", JSONArray().put(path)).toString().toByteArray()

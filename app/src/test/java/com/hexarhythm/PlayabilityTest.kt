@@ -26,8 +26,9 @@ class PlayabilityTest {
         stream: String = "https://audio.example.org/$id.mp3",
         preview: Boolean = false,
         external: String? = null,
-        duration: Int = 240
-    ) = Track(id, title, artist, "Electronic", null, duration, stream, source, external, preview, "", isrc)
+        duration: Int = 240,
+        rightsConfirmed: Boolean = false
+    ) = Track(id, title, artist, "Electronic", null, duration, stream, source, external, preview, "", isrc, rightsConfirmed = rightsConfirmed)
 
     private fun extManifest(adFree: Boolean, account: Boolean) = ThirdPartyExtensionPackage(
         id = "demo", name = "Demo", version = "1.0.0", description = "Test", publisher = "Tests",
@@ -46,6 +47,15 @@ class PlayabilityTest {
         assertEquals(listOf("u1"), result.playable.map { it.id })
         assertEquals(1, result.unavailable.size)
         assertEquals(SourceClass.METADATA_ONLY, result.unavailable[0].reason)
+    }
+
+    @Test fun communityUploadsRequirePersistedRightsAttestation() {
+        val unconfirmed = track("community-unconfirmed", source = "Hexarhythm Community")
+        val confirmed = track("community-confirmed", source = "Hexarhythm Community", rightsConfirmed = true)
+        assertEquals(SourceClass.UNSUPPORTED, PlaybackPolicy.classify(unconfirmed))
+        assertFalse(PlaybackPolicy.isEligible(unconfirmed))
+        assertEquals(SourceClass.VERIFIED_AD_FREE_FULL_TRACK, PlaybackPolicy.classify(confirmed))
+        assertTrue(PlaybackPolicy.isEligible(confirmed))
     }
 
     // 2: previews are rejected, even when they carry a stream URL

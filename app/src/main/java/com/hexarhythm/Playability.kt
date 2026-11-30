@@ -45,6 +45,10 @@ object PlaybackPolicy {
                     else -> SourceClass.VERIFIED_AD_FREE_FULL_TRACK
                 }
             }
+            track.source.equals("Hexarhythm Community", ignoreCase = true) ->
+                if (!track.rightsConfirmed) SourceClass.UNSUPPORTED
+                else if (https) SourceClass.VERIFIED_AD_FREE_FULL_TRACK
+                else if (stream.isBlank()) SourceClass.METADATA_ONLY else SourceClass.UNSUPPORTED
             key == "community_uploads" || key == "audius" || track.source.equals("Internet Archive", ignoreCase = true) || track.source.equals("Jamendo", ignoreCase = true) ->
                 if (https) SourceClass.VERIFIED_AD_FREE_FULL_TRACK
                 else if (stream.isBlank()) SourceClass.METADATA_ONLY else SourceClass.UNSUPPORTED

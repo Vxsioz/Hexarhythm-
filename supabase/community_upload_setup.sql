@@ -9,6 +9,7 @@ create table if not exists public.community_tracks (
   artist text not null check (char_length(artist) between 1 and 100),
   storage_path text not null unique,
   duration_seconds integer not null check (duration_seconds between 1 and 600),
+  rights_confirmed boolean not null default false,
   star_count integer not null default 0 check (star_count >= 0),
   created_at timestamptz not null default now()
 );
@@ -30,7 +31,7 @@ on public.community_tracks for select using (true);
 drop policy if exists "Authenticated users can publish their own tracks" on public.community_tracks;
 create policy "Authenticated users can publish their own tracks"
 on public.community_tracks for insert to authenticated
-with check (auth.uid() = uploader_id);
+with check (auth.uid() = uploader_id and rights_confirmed = true);
 
 drop policy if exists "Owners can delete their own tracks" on public.community_tracks;
 create policy "Owners can delete their own tracks"
@@ -186,7 +187,10 @@ for each row execute function public.create_hexarhythm_profile();
 -- The view uses caller permissions and the underlying table's RLS policy.
 alter table public.community_tracks
   add column if not exists profile_visible boolean not null default true,
-  add column if not exists plays_count integer not null default 0 check (plays_count >= 0);
+  add column if not exists plays_count integer not null default 0 check (plays_count >= 0),
+  add column if not exists rights_confirmed boolean not null default false;
+
+-- New uploads must persist the uploader's rights attestation. Existing rows remain unconfirmed.
 
 revoke select on public.hexarhythm_profiles from authenticated;
 grant select (auth_user_id, public_user_id, username)
