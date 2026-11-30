@@ -136,6 +136,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 private val Ink = Color(0xFF000000)
 private val Panel = Color(0xFF121216)
