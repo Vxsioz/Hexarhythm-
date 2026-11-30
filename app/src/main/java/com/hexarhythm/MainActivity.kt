@@ -1,5 +1,10 @@
 package com.hexarhythm
 
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.Animatable
 import android.app.Activity
 import android.os.Bundle
 import android.content.Intent
@@ -260,6 +265,17 @@ fun HexarhythmApp() {
     var isPlayerExpanded by remember { mutableStateOf(false) }
     var showCrossfadeControls by remember { mutableStateOf(false) }
     val clock = remember { PlaybackClock() }
+    val homeGreeting = remember {
+        when (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) {
+            in 5..11 -> "Good morning."
+            in 12..17 -> "Good afternoon."
+            else -> "Good evening."
+        }
+    }
+    val reducedMotion = remember {
+        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
+    var audioInfo by remember { mutableStateOf<String?>(null) }
     var showLyrics by remember { mutableStateOf(false) }
     var lyrics by remember { mutableStateOf<TrackLyrics?>(null) }
     var lyricsLoading by remember { mutableStateOf(false) }
@@ -291,6 +307,7 @@ fun HexarhythmApp() {
             isPlaying = activePlayer?.isPlaying == true
             clock.position = activePlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L
             clock.duration = activePlayer?.duration?.takeIf { it > 0L } ?: 0L
+            if (isPlayerExpanded) audioInfo = activePlayer?.let { describePlayerAudio(it) }
             shuffleEnabled = activePlayer?.shuffleModeEnabled == true
             repeatMode = activePlayer?.repeatMode ?: Player.REPEAT_MODE_OFF
             // Fast only where something on screen needs it (word-level lyrics), slow otherwise to save battery.
@@ -392,6 +409,7 @@ fun HexarhythmApp() {
         } ?: VioletDeep
     }
     val tintState = animateColorAsState(artworkTint, tween(600), label = "playerTint")
+    LaunchedEffect(installedPackages) { ProviderRuntime.refresh(installedPackages) }
 
     LaunchedEffect(showLyrics, activeLyricIndex) {
         if (showLyrics && activeLyricIndex >= 0 && lyrics?.isSynced == true && lyrics?.lines?.isNotEmpty() == true) {
@@ -420,7 +438,7 @@ fun HexarhythmApp() {
             isSearching = true
             searchError = null
             val results = CatalogRepository.searchTracks(query)
-            searchResults = results.audiusTracks
+            searchResults = results.audiusTracks + results.providerTracks
             mainstreamResults = results.appleTracks
             if (searchResults.isEmpty() && mainstreamResults.isEmpty()) {
                 searchError = results.audiusError?.message
@@ -574,6 +592,8 @@ fun HexarhythmApp() {
                 .drawBehind {
                     if (isPlayerExpanded && selectedTrack != null) {
                         drawRect(Brush.verticalGradient(listOf(tintState.value.copy(alpha = 0.75f), Ink), endY = size.height * 0.85f))
+                    } else if (selectedTab == "Home" && !isPlayerExpanded) {
+                        drawRect(Brush.verticalGradient(listOf(tintState.value.copy(alpha = 0.55f), Color.Transparent), endY = size.height * 0.5f))
                     }
                 }
                 .statusBarsPadding()
@@ -600,7 +620,13 @@ fun HexarhythmApp() {
                 }
             }
             if (!(selectedTrack != null && isPlayerExpanded)) {
-            when (selectedTab) {
+            Crossfade(
+                targetState = selectedTab,
+                modifier = Modifier.weight(1f),
+                animationSpec = if (reducedMotion) snap() else tween(MotionTokens.STANDARD),
+                label = "pageTransition"
+            ) { tab ->
+            when (tab) {
                 "Search" -> {
                     Column(Modifier.weight(1f)) {
                         Text("Search", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
@@ -658,6 +684,19 @@ fun HexarhythmApp() {
                     val rowHeightPx = with(LocalDensity.current) { rowHeight.toPx() }
                     var dragFrom by remember { mutableStateOf(-1) }
                     var dragOffset by remember { mutableStateOf(0f) }
+                    var dropSettling by remember { mutableStateOf(false) }
+                    LaunchedEffect(dropSettling) {
+                        if (dropSettling) { delay(150); dropSettling = false }
+                    }
+                    val queueKeys = run {
+                        val seen = HashMap<String, Int>()
+                        List(upcomingCount) { i ->
+                            val id = activePlayer?.getMediaItemAt(upcomingStart + i)?.mediaId.orEmpty()
+                            val n = (seen[id] ?: 0) + 1
+                            seen[id] = n
+                            "q_${id}_$n"
+                        }
+                    }
                     val dragTo = if (dragFrom >= 0 && upcomingCount > 0) {
                         (dragFrom + (dragOffset / rowHeightPx).roundToInt()).coerceIn(0, upcomingCount - 1)
                     } else -1
@@ -712,7 +751,7 @@ fun HexarhythmApp() {
                                         Text("Nothing queued after this song.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
                                     }
                                 }
-                                items(upcomingCount, key = { i -> "q_${i}_${activePlayer?.getMediaItemAt(upcomingStart + i)?.mediaId}" }) { i ->
+                                items(upcomingCount, key = { i -> queueKeys.getOrElse(i) { "q_$i" } }) { i ->
                                     val item = activePlayer?.getMediaItemAt(upcomingStart + i)
                                     val metadata = item?.mediaMetadata
                                     val title = metadata?.title?.toString().orEmpty().ifBlank { "Unknown track" }
@@ -725,9 +764,13 @@ fun HexarhythmApp() {
                                         dragFrom > dragTo && i in dragTo until dragFrom -> rowHeightPx
                                         else -> 0f
                                     }
-                                    val animatedShift by animateFloatAsState(shift, label = "queueShift")
+                                    val animatedShift by animateFloatAsState(shift, animationSpec = if (dragFrom >= 0) spring<Float>() else snap<Float>(), label = "queueShift")
                                     Row(
                                         Modifier.fillMaxWidth().height(rowHeight)
+                                            .animateItem(
+                                                placementSpec = if (dragFrom >= 0 || dropSettling) null
+                                                else spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
+                                            )
                                             .zIndex(if (isDragged) 1f else 0f)
                                             .graphicsLayer {
                                                 translationY = if (isDragged) dragOffset else animatedShift
@@ -748,6 +791,7 @@ fun HexarhythmApp() {
                                                         dragOffset += amount.y
                                                     },
                                                     onDragEnd = {
+                                                        dropSettling = true
                                                         val from = dragFrom
                                                         val to = (from + (dragOffset / rowHeightPx).roundToInt()).coerceIn(0, (upcomingCount - 1).coerceAtLeast(0))
                                                         dragFrom = -1
@@ -829,12 +873,12 @@ fun HexarhythmApp() {
                                 }
                             }
                         } else {
-                            val detailTracks: List<Track> = when {
+                            val detailTracks: List<Track> = (when {
                                 view == "recent" -> recentlyPlayed
                                 view == "favorites" -> favorites
                                 view == "imported" -> importedTracks
                                 else -> playlist?.tracks ?: emptyList()
-                            }
+                            }).distinctBy { it.id }
                             val detailTitle = when {
                                 view == "recent" -> "Recently played"
                                 view == "favorites" -> "Favorite tracks"
@@ -882,7 +926,8 @@ fun HexarhythmApp() {
                                 )
                             }
                             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
-                                itemsIndexed(detailTracks, key = { index, t -> "detail_${index}_${t.id}" }) { _, track ->
+                                items(detailTracks, key = { t -> "detail_${t.id}" }) { track ->
+                                    Box(Modifier.animateItem()) {
                                     when {
                                         view == "imported" -> Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Box(Modifier.size(48.dp).background(Panel, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
@@ -913,6 +958,7 @@ fun HexarhythmApp() {
                                             }
                                         }
                                         else -> TrackRow(track, favorites.any { it.id == track.id }, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
+                                    }
                                     }
                                 }
                             }
@@ -1060,10 +1106,31 @@ fun HexarhythmApp() {
                     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 22.dp)) {
                         item {
                             Text("GOOD MUSIC, ON REPEAT.", color = Violet, fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 22.dp, top = 8.dp))
-                            Text(if (recentlyPlayed.isEmpty()) "Find your\nown rhythm." else "Welcome back.", fontSize = 34.sp, lineHeight = 39.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
+                            Text(if (recentlyPlayed.isEmpty()) "Find your\nown rhythm." else homeGreeting, fontSize = 34.sp, lineHeight = 39.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
                             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).background(Panel, RoundedCornerShape(28.dp)).clickable { selectedTab = "Search" }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.Search, contentDescription = null, tint = Muted, modifier = Modifier.size(22.dp))
                                 Text("Search songs, artists, albums...", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
+                            }
+                        }
+                        item {
+                            val tiles = buildList {
+                                if (favorites.isNotEmpty()) add(QuickTile("Favorites", favorites.first().artworkUrl, Icons.Rounded.Favorite) { selectedTab = "Library"; libraryView = "favorites" })
+                                playlists.take(3).forEach { pl ->
+                                    add(QuickTile(pl.name, pl.tracks.firstOrNull()?.artworkUrl, Icons.Rounded.QueueMusic) {
+                                        if (pl.tracks.isNotEmpty()) playTrack(pl.tracks.first(), pl.tracks) else { selectedTab = "Library"; libraryView = "playlist:${pl.id}" }
+                                    })
+                                }
+                                recentlyPlayed.take(6 - size).forEach { t -> add(QuickTile(t.title, t.artworkUrl, Icons.Rounded.MusicNote) { playTrack(t) }) }
+                            }
+                            if (tiles.isNotEmpty()) {
+                                Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    tiles.chunked(2).forEach { pair ->
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            pair.forEach { tile -> QuickTileView(tile, Modifier.weight(1f)) }
+                                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                        }
+                                    }
+                                }
                             }
                         }
                         if (playlists.isNotEmpty()) {
@@ -1154,6 +1221,7 @@ fun HexarhythmApp() {
                 }
 
             }
+            }
 
             }
             if (selectedTrack != null && isPlayerExpanded) {
@@ -1163,8 +1231,25 @@ fun HexarhythmApp() {
                     animationSpec = MotionTokens.artwork,
                     label = "immersiveArtworkScale"
                 )
-                Column(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                val enter = remember { Animatable(if (reducedMotion) 1f else 0f) }
+                LaunchedEffect(Unit) { if (enter.value < 1f) enter.animateTo(1f, tween(MotionTokens.EMPHASIZED)) }
+                Column(
+                    Modifier.weight(1f).fillMaxWidth()
+                        .graphicsLayer { alpha = enter.value; translationY = (1f - enter.value) * size.height * 0.06f }
+                        .navigationBarsPadding()
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
+                            .pointerInput(Unit) {
+                                var total = 0f
+                                detectVerticalDragGestures(
+                                    onDragStart = { total = 0f },
+                                    onVerticalDrag = { _, dy -> total += dy },
+                                    onDragEnd = { if (total > 80.dp.toPx()) { isPlayerExpanded = false; showLyrics = false } }
+                                )
+                            },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Box(
                             Modifier.size(48.dp)
                                 .semantics { contentDescription = "Minimize player" }
@@ -1253,6 +1338,19 @@ fun HexarhythmApp() {
                             verticalArrangement = Arrangement.Center
                         ) {
                             if (track.artworkUrl != null) {
+                                Box(
+                                    Modifier.pointerInput(Unit) {
+                                        var total = 0f
+                                        detectHorizontalDragGestures(
+                                            onDragStart = { total = 0f },
+                                            onHorizontalDrag = { _, dx -> total += dx },
+                                            onDragEnd = {
+                                                if (total < -80.dp.toPx()) player?.seekToNextMediaItem()
+                                                else if (total > 80.dp.toPx()) player?.seekToPreviousMediaItem()
+                                            }
+                                        )
+                                    }
+                                ) {
                                 Crossfade(targetState = track.artworkUrl, animationSpec = tween(MotionTokens.EMPHASIZED), label = "artworkCrossfade") { url ->
                                     AsyncImage(
                                         model = url,
@@ -1262,6 +1360,7 @@ fun HexarhythmApp() {
                                             .clip(RoundedCornerShape(24.dp))
                                             .background(Panel)
                                     )
+                                }
                                 }
                             } else {
                                 Box(
@@ -1279,6 +1378,9 @@ fun HexarhythmApp() {
                                 Column(Modifier.weight(1f)) {
                                     Text(track.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                     Text(track.artist, color = Muted, fontSize = 15.sp, maxLines = 1)
+                                    audioInfo?.let { info ->
+                                        Text(info, color = Color(0xFFC5A5FF), fontSize = 10.sp, letterSpacing = 0.6.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+                                    }
                                 }
                                 FavoriteGlowButton(favorites.any { it.id == track.id }) {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1505,7 +1607,16 @@ fun HexarhythmApp() {
                     Column(Modifier.fillMaxWidth().animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy)).padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(Panel)) {
                         MiniProgress(clock)
                         Row(
-                            modifier = Modifier.fillMaxWidth().clickable { isPlayerExpanded = true }.padding(horizontal = 10.dp, vertical = 9.dp),
+                            modifier = Modifier.fillMaxWidth()
+                                .pointerInput(Unit) {
+                                    var total = 0f
+                                    detectVerticalDragGestures(
+                                        onDragStart = { total = 0f },
+                                        onVerticalDrag = { _, dy -> total += dy },
+                                        onDragEnd = { if (total < -40.dp.toPx()) isPlayerExpanded = true }
+                                    )
+                                }
+                                .clickable { isPlayerExpanded = true }.padding(horizontal = 10.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (track.artworkUrl != null) {
@@ -1768,4 +1879,25 @@ private fun dominantTint(bitmap: android.graphics.Bitmap): Color {
     hsv[1] = hsv[1].coerceIn(0.35f, 0.9f)
     hsv[2] = hsv[2].coerceIn(0.28f, 0.55f)
     return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+
+private class QuickTile(val title: String, val artworkUrl: String?, val icon: ImageVector, val onClick: () -> Unit)
+
+@Composable
+private fun QuickTileView(tile: QuickTile, modifier: Modifier) {
+    Row(
+        modifier.height(56.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF1A1A20)).clickable(onClick = tile.onClick),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (tile.artworkUrl != null) {
+            AsyncImage(model = tile.artworkUrl, contentDescription = null, modifier = Modifier.size(56.dp).background(Panel))
+        } else {
+            Box(
+                Modifier.size(56.dp).background(Brush.linearGradient(listOf(Color(0xFF3A1F7A), Color(0xFF12081F)))),
+                contentAlignment = Alignment.Center
+            ) { Icon(tile.icon, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
+        }
+        Text(tile.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, modifier = Modifier.padding(horizontal = 10.dp))
+    }
 }

@@ -27,6 +27,14 @@ private class LocalFileAudioProvider : AudioSourceProvider {
     }
 }
 
+private class ProviderAudioProvider : AudioSourceProvider {
+    override val id = "provider_extensions"
+
+    override fun supports(track: Track): Boolean = ProviderRuntime.ownerOf(track) != null
+
+    override fun resolve(track: Track): Uri? = ProviderRuntime.resolveAudioUrl(track)?.let { Uri.parse(it) }
+}
+
 private class AudiusAudioProvider : AudioSourceProvider {
     override val id = "audius"
 
@@ -49,13 +57,14 @@ private class CommunityUploadAudioProvider : AudioSourceProvider {
 
 object AudioSourceRegistry {
     private val providers: List<AudioSourceProvider> = listOf(
+        ProviderAudioProvider(),
         LocalFileAudioProvider(),
         CommunityUploadAudioProvider(),
         AudiusAudioProvider()
     )
 
     private fun activeProviders(): List<AudioSourceProvider> =
-        providers.filter { ExtensionManager.isEnabled(it.id) }
+        providers.filter { it is ProviderAudioProvider || ExtensionManager.isEnabled(it.id) }
 
     fun providerFor(track: Track): String? =
         activeProviders().firstOrNull { it.supports(track) && it.resolve(track) != null }?.id

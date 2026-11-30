@@ -44,7 +44,7 @@ object LyricsRepository {
             }
         }
 
-        val result = fetchLyrics(track)
+        val result = fetchLyrics(track) ?: providerLyrics(track)
         synchronized(cache) {
             cache[key] = CacheEntry(result, System.currentTimeMillis())
             if (cache.size > 100) {
@@ -53,6 +53,14 @@ object LyricsRepository {
             }
         }
         return result
+    }
+
+    private suspend fun providerLyrics(track: Track): TrackLyrics? {
+        val raw = ProviderRuntime.lyrics(track.title, track.artist) ?: return null
+        val synced = parseLrc(raw)
+        if (synced.isNotEmpty()) return TrackLyrics(synced, true)
+        val lines = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { LyricLine(0L, it) }
+        return if (lines.isEmpty()) null else TrackLyrics(lines, false)
     }
 
     private suspend fun fetchLyrics(track: Track): TrackLyrics? = withContext(Dispatchers.IO) {

@@ -19,8 +19,21 @@ data class ThirdPartyExtensionPackage(
     val searchPath: String?,
     val searchQueryParameter: String?,
     val capabilities: Set<ExtensionCapability>,
-    val permissions: Set<ExtensionPermission>
+    val permissions: Set<ExtensionPermission>,
+    /** Optional relative endpoint returning trending tracks. Requires the TRENDING capability. */
+    val trendingPath: String? = null,
+    /** Optional relative endpoint; called with `title` and `artist` query parameters. Requires LYRICS. */
+    val lyricsPath: String? = null,
+    /** Dotted path to the results array in the response (empty means the root is the array). */
+    val resultsPath: String = "",
+    val fields: ProviderFieldMap = ProviderFieldMap(),
+    /** Provider API version this package was written for. */
+    val apiVersion: Int = 1
 ) {
+    private fun badRelativePath(path: String) =
+        path.isBlank() || path.startsWith("/") || path.contains("..") || path.contains("://") ||
+            path.contains('?') || path.contains('#')
+
     fun validate(): String? {
         if (!id.matches(Regex("[a-z0-9][a-z0-9_.-]{2,63}"))) return "Invalid extension ID."
         if (name.isBlank() || name.length > 80) return "Extension name must be 1–80 characters."
@@ -50,6 +63,12 @@ data class ThirdPartyExtensionPackage(
             return "A search query parameter requires a search endpoint."
         }
 
+        if (trendingPath != null && badRelativePath(trendingPath)) return "Trending must use a relative endpoint."
+        if (lyricsPath != null && badRelativePath(lyricsPath)) return "Lyrics must use a relative endpoint."
+        if (resultsPath.length > 64 || !resultsPath.matches(Regex("[A-Za-z0-9_.]*"))) return "Invalid results path."
+        if (apiVersion < 1) return "Invalid provider API version."
+        if (apiVersion > ProviderRuntime.API_VERSION) return "This provider needs a newer version of Hexarhythm."
+
         val allowedCapabilities = setOf(
             ExtensionCapability.CATALOG_SEARCH,
             ExtensionCapability.TRENDING,
@@ -77,6 +96,15 @@ data class ThirdPartyExtensionPackage(
         put("baseUrl", baseUrl)
         put("searchPath", searchPath)
         put("searchQueryParameter", searchQueryParameter)
+        put("trendingPath", trendingPath)
+        put("lyricsPath", lyricsPath)
+        put("resultsPath", resultsPath)
+        put("apiVersion", apiVersion)
+        put("fields", JSONObject().apply {
+            put("id", fields.id); put("title", fields.title); put("artist", fields.artist)
+            put("artwork", fields.artwork); put("stream", fields.stream); put("duration", fields.duration)
+            put("genre", fields.genre); put("lyrics", fields.lyrics)
+        })
         put("capabilities", JSONArray().apply { capabilities.forEach { put(it.name) } })
         put("permissions", JSONArray().apply { permissions.forEach { put(it.name) } })
     }
@@ -106,11 +134,35 @@ data class ThirdPartyExtensionPackage(
                 searchPath = json.optString("searchPath").takeIf { it.isNotBlank() && it != "null" },
                 searchQueryParameter = json.optString("searchQueryParameter").takeIf { it.isNotBlank() && it != "null" },
                 capabilities = capabilities,
-                permissions = permissions
+                permissions = permissions,
+                trendingPath = json.optString("trendingPath").takeIf { it.isNotBlank() && it != "null" },
+                lyricsPath = json.optString("lyricsPath").takeIf { it.isNotBlank() && it != "null" },
+                resultsPath = json.optString("resultsPath").takeIf { it != "null" } ?: "",
+                apiVersion = if (json.has("apiVersion")) json.optInt("apiVersion", 1) else 1,
+                fields = json.optJSONObject("fields")?.let { f ->
+                    fun name(key: String, default: String) = f.optString(key).takeIf { it.isNotBlank() && it != "null" } ?: default
+                    ProviderFieldMap(
+                        id = name("id", "id"), title = name("title", "title"), artist = name("artist", "artist"),
+                        artwork = name("artwork", "artwork"), stream = name("stream", "stream"),
+                        duration = name("duration", "duration"), genre = name("genre", "genre"), lyrics = name("lyrics", "lyrics")
+                    )
+                } ?: ProviderFieldMap()
             )
         }
     }
 }
+
+/** Names of the JSON keys a provider uses for each track field. */
+data class ProviderFieldMap(
+    val id: String = "id",
+    val title: String = "title",
+    val artist: String = "artist",
+    val artwork: String = "artwork",
+    val stream: String = "stream",
+    val duration: String = "duration",
+    val genre: String = "genre",
+    val lyrics: String = "lyrics"
+)
 
 data class InstalledExtensionPackage(
     val manifest: ThirdPartyExtensionPackage,

@@ -29,7 +29,9 @@ data class CatalogSearchResult(
     val audiusTracks: List<Track>,
     val appleTracks: List<Track>,
     val audiusError: Throwable? = null,
-    val appleError: Throwable? = null
+    val appleError: Throwable? = null,
+    val providerTracks: List<Track> = emptyList(),
+    val providerFailures: Map<String, String> = emptyMap()
 )
 
 object CatalogRepository {
@@ -55,17 +57,20 @@ object CatalogRepository {
         val result = coroutineScope {
             val audius = async { runCatching { if (ExtensionManager.isEnabled("audius")) searchProviders[0].search(normalized) else emptyList() } }
             val apple = async { runCatching { if (ExtensionManager.isEnabled("apple_music")) searchProviders[1].search(normalized) else emptyList() } }
+            val extensions = async { ProviderRuntime.search(normalized) }
             val audiusResult = audius.await()
             val appleResult = apple.await()
             CatalogSearchResult(
                 audiusTracks = audiusResult.getOrDefault(emptyList()),
                 appleTracks = appleResult.getOrDefault(emptyList()),
                 audiusError = audiusResult.exceptionOrNull(),
-                appleError = appleResult.exceptionOrNull()
+                appleError = appleResult.exceptionOrNull(),
+                providerTracks = extensions.await().tracks,
+                providerFailures = extensions.await().failures
             )
         }
 
-        if (result.audiusTracks.isNotEmpty() || result.appleTracks.isNotEmpty()) {
+        if (result.audiusTracks.isNotEmpty() || result.appleTracks.isNotEmpty() || result.providerTracks.isNotEmpty()) {
             synchronized(searchCache) {
                 searchCache[cacheKey] = CacheEntry(result, System.currentTimeMillis())
                 if (searchCache.size > 40) {
@@ -82,7 +87,8 @@ object CatalogRepository {
             trendingCache?.takeIf { System.currentTimeMillis() - it.savedAt < TRENDING_CACHE_MS }
                 ?.let { return it.value }
         }
-        val tracks = if (ExtensionManager.isEnabled("audius")) AudiusCatalogProvider.trending() else emptyList()
+        val tracks = (if (ExtensionManager.isEnabled("audius")) AudiusCatalogProvider.trending() else emptyList()) +
+            ProviderRuntime.trending().tracks.take(10)
         if (tracks.isNotEmpty()) {
             synchronized(searchCache) {
                 trendingCache = CacheEntry(tracks, System.currentTimeMillis())
