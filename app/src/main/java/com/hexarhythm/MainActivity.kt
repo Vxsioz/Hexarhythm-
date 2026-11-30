@@ -134,6 +134,7 @@ import androidx.media3.session.SessionToken
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -340,7 +341,7 @@ fun HexarhythmApp() {
         val metadata = androidx.media3.common.MediaMetadata.Builder()
             .setTitle(track.title)
             .setArtist(track.artist)
-            .setSubtitle(if (track.isPreview) "30-second Apple Music preview" else playableSource.source)
+            .setSubtitle(playableSource.source)
             .setArtworkUri(track.artworkUrl?.let { android.net.Uri.parse(it) })
             .build()
         val playableUri = AudioSourceRegistry.resolve(playableSource)
@@ -354,12 +355,20 @@ fun HexarhythmApp() {
         val listener = object : Player.Listener {
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
                 queueVersion++
+                val activeController = controller
+                if (activeController != null) {
+                    val queuedIds = (0 until activeController.mediaItemCount)
+                        .mapTo(mutableSetOf()) { index -> activeController.getMediaItemAt(index).mediaId }
+                    playbackTracks.keys.retainAll(queuedIds)
+                }
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 if (mediaItem == null) return
                 val streamUrl = mediaItem.localConfiguration?.uri?.toString().orEmpty()
-                if (activeFallbackTrackId != mediaItem.mediaId) {
+                if (activeFallbackTrackId != mediaItem.mediaId ||
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+                ) {
                     activeFallbackTrackId = mediaItem.mediaId
                     fallbackAttempts.clear()
                     fallbackInProgress.clear()
@@ -408,6 +417,7 @@ fun HexarhythmApp() {
                         val activeController = player
                         if (alternative == null || activeController == null ||
                             activeController.currentMediaItem?.mediaId != mediaId ||
+                            activeController.currentMediaItemIndex != itemIndex ||
                             itemIndex < 0 || itemIndex >= activeController.mediaItemCount
                         ) {
                             if (alternative == null) Toast.makeText(context, "Playback failed. No alternate source was found.", Toast.LENGTH_LONG).show()
@@ -564,15 +574,46 @@ fun HexarhythmApp() {
                     android.widget.Toast.makeText(context, "Player is still starting. Try again.", android.widget.Toast.LENGTH_SHORT).show()
                     return@launch
                 }
-                val list = queueContext?.takeIf { items ->
-                    items.any { it.identityKey == track.identityKey } && items.all { AudioSourceRegistry.canPlay(it) }
-                }?.take(50)
-                if (list != null) {
-                    controller.setMediaItems(
-                        list.map { item -> mediaItem(item) },
-                        list.indexOfFirst { it.identityKey == track.identityKey },
-                        0L
-                    )
+                val requestedQueue = queueContext
+                    ?.takeIf { items -> items.any { it.identityKey == track.identityKey } }
+                    ?.take(50)
+                if (requestedQueue != null) {
+                    val resolvedQueue = coroutineScope {
+                        requestedQueue.map { queuedTrack ->
+                            async {
+                                queuedTrack to withContext(Dispatchers.IO) {
+                                    resolvePlaybackSource(queuedTrack)
+                                }
+                            }
+                        }.awaitAll()
+                    }.mapNotNull { (queuedTrack, playableSource) ->
+                        playableSource?.let { queuedTrack to it }
+                    }
+                    resolvedQueue.forEach { (queuedTrack, _) ->
+                        playbackTracks[queuedTrack.id] = queuedTrack
+                    }
+                    val selectedIndex = resolvedQueue.indexOfFirst { (queuedTrack, _) ->
+                        queuedTrack.identityKey == track.identityKey
+                    }
+                    if (selectedIndex >= 0) {
+                        controller.setMediaItems(
+                            resolvedQueue.map { (queuedTrack, playableSource) ->
+                                mediaItem(queuedTrack, playableSource)
+                            },
+                            selectedIndex,
+                            0L
+                        )
+                        val skipped = requestedQueue.size - resolvedQueue.size
+                        if (skipped > 0) {
+                            Toast.makeText(
+                                context,
+                                "Skipped " + skipped + " track(s) without a playable source.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    } else {
+                        controller.setMediaItem(mediaItem(track, source))
+                    }
                 } else {
                     controller.setMediaItem(mediaItem(track, source))
                 }
