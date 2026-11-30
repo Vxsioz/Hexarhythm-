@@ -9,9 +9,15 @@ import java.text.Normalizer
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class LyricLine(
+data class LyricWord(
     val timestampMs: Long,
     val text: String
+)
+
+data class LyricLine(
+    val timestampMs: Long,
+    val text: String,
+    val wordTimestamps: List<LyricWord> = emptyList()
 )
 
 data class TrackLyrics(
@@ -203,7 +209,19 @@ object LyricsRepository {
             val matches = pattern.findAll(line).toList()
             if (matches.isEmpty()) emptyList()
             else {
-                val text = line.replace(pattern, "").replace(Regex("<\\d{1,4}:\\d{2}(?:\\.\\d{1,3})?>"), "").trim()
+                val wordPattern = Regex("<(\\d{1,4}):(\\d{2})(?:\\.(\\d{1,3}))?>")
+                val wordMatches = wordPattern.findAll(line).toList()
+                val wordTimings = wordMatches.mapNotNull { wordMatch ->
+                    val seconds = wordMatch.groupValues[2].toLong()
+                    if (seconds !in 0L..59L) return@mapNotNull null
+                    val minutes = wordMatch.groupValues[1].toLong()
+                    val fraction = wordMatch.groupValues[3].padEnd(3, '0').take(3).ifBlank { "000" }.toLong()
+                    val timestamp = ((minutes * 60 + seconds) * 1000 + fraction + offset).coerceAtLeast(0L)
+                    val nextIndex = wordMatches.getOrNull(wordMatches.indexOf(wordMatch) + 1)?.range?.first ?: line.length
+                    val segment = line.substring(wordMatch.range.last + 1, nextIndex).trim()
+                    LyricWord(timestamp, segment).takeIf { segment.isNotBlank() }
+                }
+                val text = line.replace(pattern, "").replace(wordPattern, "").trim()
                 if (text.isBlank()) emptyList()
                 else matches.mapNotNull { match ->
                     val minutes = match.groupValues[1].toLong()
@@ -211,7 +229,7 @@ object LyricsRepository {
                     if (seconds !in 0L..59L) return@mapNotNull null
                     val fraction = match.groupValues[3].padEnd(3, '0').take(3).ifBlank { "000" }.toLong()
                     val timestamp = (minutes * 60 + seconds) * 1000 + fraction + offset
-                    LyricLine(timestamp.coerceAtLeast(0L), text)
+                    LyricLine(timestamp.coerceAtLeast(0L), text, wordTimings)
                 }
             }
         }.sortedBy { it.timestampMs }
