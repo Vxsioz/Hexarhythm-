@@ -196,7 +196,9 @@ object ProviderRuntime {
                 artworkUrl = artwork,
                 durationSeconds = item.optInt(fields.duration, 0).coerceIn(0, 86_400),
                 streamUrl = stream,
-                source = pkg.name
+                source = pkg.name,
+                album = text(item, fields.album).take(200),
+                isrc = text(item, fields.isrc).takeIf { it.isNotBlank() }
             )
             if (tracks.size >= MAX_RESULTS) break
         }
