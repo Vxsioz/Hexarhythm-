@@ -65,10 +65,12 @@ object LyricsRepository {
         val candidates = (0 until matches.length()).mapNotNull { matches.optJSONObject(it) }
         val bestMatch = candidates
             .filter { candidate ->
-                val candidateTitle = normalize(candidate.optString("trackName"))
-                candidateTitle == targetTitle ||
-                    (candidateTitle.isNotBlank() && targetTitle.isNotBlank() &&
-                        (candidateTitle.contains(targetTitle) || targetTitle.contains(candidateTitle)))
+                isCompatibleSearchResult(
+                    track.title,
+                    track.artist,
+                    candidate.optString("trackName"),
+                    candidate.optString("artistName")
+                )
             }
             .maxByOrNull { candidate ->
                 val candidateArtist = normalize(candidate.optString("artistName"))
@@ -92,6 +94,28 @@ object LyricsRepository {
         .replace(Regex("[^a-z0-9]+"), " ")
         .trim()
         .replace(Regex("\\s+"), " ")
+
+
+    internal fun isCompatibleSearchResult(
+        trackTitle: String,
+        trackArtist: String,
+        candidateTitle: String,
+        candidateArtist: String
+    ): Boolean {
+        val targetTitle = normalize(trackTitle)
+        val matchedTitle = normalize(candidateTitle)
+        val targetArtist = normalize(trackArtist)
+        val matchedArtist = normalize(candidateArtist)
+
+        val titleMatches = targetTitle.isNotBlank() && matchedTitle.isNotBlank() &&
+            (matchedTitle == targetTitle ||
+                matchedTitle.contains(targetTitle) || targetTitle.contains(matchedTitle))
+        val artistMatches = targetArtist.isBlank() || matchedArtist.isBlank() ||
+            matchedArtist == targetArtist ||
+            matchedArtist.contains(targetArtist) || targetArtist.contains(matchedArtist)
+
+        return titleMatches && artistMatches
+    }
 
     private fun requestObject(url: String): JSONObject? {
         val connection = openConnection(url)
