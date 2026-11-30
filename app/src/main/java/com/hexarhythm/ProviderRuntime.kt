@@ -119,7 +119,7 @@ object ProviderRuntime {
         val merged = ArrayList<Track>()
         outcomes.forEach { outcome ->
             outcome.tracks.forEach { track ->
-                if (seen.add(track.title.lowercase() + "|" + track.artist.lowercase())) merged += track
+                if (seen.add(track.providerKey + "|" + track.id)) merged += track
             }
         }
         providers.filter { canUse(it, ExtensionCapability.AUDIO_STREAM) }.forEach { provider ->
@@ -133,7 +133,7 @@ object ProviderRuntime {
                         genre = item.genre, artworkUrl = item.artworkUrl, durationSeconds = 0,
                         streamUrl = item.streamUrl, source = provider.manifest.name
                     )
-                    if (seen.add(track.title.lowercase() + "|" + track.artist.lowercase())) merged += track
+                    if (seen.add(track.providerKey + "|" + track.id)) merged += track
                 }
             }
         }

@@ -65,4 +65,30 @@ class CatalogRepositoryTest {
 
         assertEquals(1, CatalogEntry.group(listOf(first, duplicate)).single().sources.size)
     }
+    @Test
+    fun groupsMetadataWithoutIsrcWithMatchingIsrcSource() {
+        val metadataOnly = track("apple-1", "Apple Music", isrc = null)
+        val identified = track("audius-1", "Audius", isrc = "USUG11100001", streamUrl = "https://audio.example/a.mp3")
+        val entry = CatalogEntry.group(listOf(metadataOnly, identified)).single()
+        assertEquals(2, entry.sources.size)
+    }
+
+    @Test
+    fun missingIsrcDoesNotBridgeTwoConflictingKnownRecordings() {
+        val first = track("first", "Apple Music", isrc = "USUG11100001")
+        val unknown = track("unknown", "Metadata", isrc = null)
+        val second = track("second", "Audius", isrc = "USUG11100002")
+        val entries = CatalogEntry.group(listOf(first, unknown, second))
+        assertEquals(2, entries.size)
+        assertTrue(entries.all { it.sources.isNotEmpty() })
+    }
+
+    @Test
+    fun sameSongFromDifferentExtensionsIsRetained() {
+        val first = track("ext:first:one", "Provider One")
+        val second = track("ext:second:two", "Provider Two")
+        val entry = CatalogEntry.group(listOf(first, second)).single()
+        assertEquals(2, entry.sources.size)
+    }
+
 }

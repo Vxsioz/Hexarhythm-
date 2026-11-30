@@ -217,6 +217,7 @@ fun HexarhythmApp() {
     val queueResolutionSemaphore = remember { Semaphore(3) }
     var isSearching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
+    var searchWarning by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     var menuTrack by remember { mutableStateOf<Track?>(null) }
@@ -531,14 +532,14 @@ fun HexarhythmApp() {
             delay(400)
             isSearching = true
             searchError = null
+            searchWarning = null
             val results = CatalogRepository.searchTracks(query)
             searchResults = results.displayTracks
             mainstreamResults = emptyList()
             if (searchResults.isEmpty() && mainstreamResults.isEmpty()) {
-                searchError = results.audiusError?.message
-                    ?: results.appleError?.message
-                    ?: "No catalogue providers returned results."
+                searchError = results.failureSummary ?: "No catalogue providers returned results."
             } else {
+                searchWarning = results.failureSummary
                 TrackStore.addSearch(context, query.trim())
                 recentSearches = TrackStore.loadSearches(context)
             }
@@ -547,6 +548,7 @@ fun HexarhythmApp() {
             searchResults = emptyList()
             mainstreamResults = emptyList()
             searchError = null
+            searchWarning = null
             isSearching = false
         }
     }
@@ -878,9 +880,19 @@ fun HexarhythmApp() {
                                 isSearching -> Text("Finding tracks...", color = Muted, modifier = Modifier.padding(22.dp))
                                 searchError != null -> Text("Search unavailable: $searchError", color = Color(0xFFFF8A8A), modifier = Modifier.padding(22.dp))
                                 displayedSearchTracks.isEmpty() -> Text(if (query.trim().length < 2) "Type at least two characters to search online, or try a local track title." else "No matching tracks. Try another search.", color = Muted, modifier = Modifier.padding(22.dp))
-                                else -> LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
+                                else -> {
+                                    searchWarning?.let { warning ->
+                                        Text(
+                                            "Some providers could not be searched: $warning",
+                                            color = Muted,
+                                            fontSize = 11.sp,
+                                            modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                    LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
                                     items(displayedSearchTracks, key = { it.id }) { track ->
                                         TrackRow(track, favorites.any { it.identityKey == track.identityKey }, { playTrack(track) }, { toggleFavorite(track) }, { addToQueue(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
+                                    }
                                     }
                                 }
                             }

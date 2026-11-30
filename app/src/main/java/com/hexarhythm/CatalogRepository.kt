@@ -31,6 +31,15 @@ data class CatalogSearchResult(
     val allTracks: List<Track> get() = audiusTracks + providerTracks + appleTracks
     val entries: List<CatalogEntry> get() = CatalogEntry.group(allTracks)
     val displayTracks: List<Track> get() = entries.map { it.track }
+    val failureSummary: String?
+        get() = (listOf("Audius" to audiusError, "Apple Music" to appleError) +
+            providerFailures.map { it.key to IllegalStateException(it.value) })
+            .filter { it.second != null }
+            .take(4)
+            .joinToString(" · ") { (provider, error) ->
+                "${provider}: ${error?.message?.take(100)?.ifBlank { "Unavailable" } ?: "Unavailable"}"
+            }
+            .takeIf { it.isNotBlank() }
 }
 
 /** One canonical catalogue result plus every known provider representation of that song. */
@@ -39,8 +48,17 @@ data class CatalogEntry(
     val sources: List<Track>
 ) {
     companion object {
-        fun group(tracks: Iterable<Track>): List<CatalogEntry> =
-            tracks.groupBy { it.identityKey }.values.map { variants ->
+        fun group(tracks: Iterable<Track>): List<CatalogEntry> {
+            val groups = mutableListOf<MutableList<Track>>()
+            tracks.forEach { candidate ->
+                val candidateIsrc = normalizedIsrc(candidate)
+                val matchingGroup = groups.firstOrNull { group ->
+                    val conflicts = candidateIsrc != null && group.any { normalizedIsrc(it)?.let { code -> code != candidateIsrc } == true }
+                    !conflicts && group.any { TrackMatcher.score(it, candidate) != null }
+                }
+                if (matchingGroup == null) groups += mutableListOf(candidate) else matchingGroup += candidate
+            }
+            return groups.map { variants ->
                 val uniqueSources = variants.distinctBy { it.providerKey + "|" + it.id }
                 CatalogEntry(
                     track = uniqueSources.maxWithOrNull(
@@ -51,6 +69,11 @@ data class CatalogEntry(
                     sources = uniqueSources
                 )
             }
+        }
+
+        private fun normalizedIsrc(track: Track): String? =
+            track.isrc?.uppercase(java.util.Locale.ROOT)?.filter { it.isLetterOrDigit() }
+                ?.takeIf { it.matches(Regex("[A-Z0-9]{12}")) }
 
         private fun metadataCompleteness(track: Track): Int =
             (if (track.isrc.isNullOrBlank()) 0 else 4) +
@@ -73,8 +96,12 @@ object CatalogRepository {
         val normalized = query.trim()
         if (normalized.isEmpty()) return CatalogSearchResult(emptyList(), emptyList())
         val cacheKey = normalized.lowercase()
-        synchronized(searchCache) {
-            searchCache[cacheKey]?.takeIf { System.currentTimeMillis() - it.savedAt < SEARCH_CACHE_MS }?.let { return it.value }
+        val cached = synchronized(searchCache) {
+            searchCache[cacheKey]?.takeIf { System.currentTimeMillis() - it.savedAt < SEARCH_CACHE_MS }?.value
+        }
+        if (cached != null) {
+            indexSources(cached)
+            return cached
         }
         val result = coroutineScope {
             val audius = async { runCatching { if (ExtensionManager.isEnabled("audius")) searchProviders[0].search(normalized) else emptyList() } }
@@ -98,13 +125,20 @@ object CatalogRepository {
                 if (searchCache.size > 40) searchCache.minByOrNull { it.value.savedAt }?.key?.let(searchCache::remove)
             }
         }
+        indexSources(result)
+        return result
+    }
+
+    private fun indexSources(result: CatalogSearchResult) {
         synchronized(sourceIndex) {
             result.entries.forEach { entry ->
-                sourceIndex[entry.track.identityKey] = entry.sources
+                val keys = (entry.sources.map { it.identityKey } + entry.track.identityKey).distinct()
+                keys.forEach { key ->
+                    sourceIndex[key] = (sourceIndex[key].orEmpty() + entry.sources).distinctBy { it.providerKey + "|" + it.id }
+                }
             }
             if (sourceIndex.size > 500) sourceIndex.keys.take(sourceIndex.size - 500).forEach(sourceIndex::remove)
         }
-        return result
     }
 
     /** Search enabled audio providers and accept only a high-confidence, currently playable match. */
