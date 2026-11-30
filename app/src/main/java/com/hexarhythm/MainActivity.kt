@@ -12,6 +12,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.activity.compose.BackHandler
@@ -20,6 +22,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1117,6 +1120,11 @@ fun HexarhythmApp() {
             }
             if (selectedTrack != null && isPlayerExpanded) {
                 val track = selectedTrack!!
+                val artworkScale by animateFloatAsState(
+                    targetValue = if (isPlaying) 1.025f else 1f,
+                    animationSpec = MotionTokens.artwork,
+                    label = "immersiveArtworkScale"
+                )
                 Column(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
@@ -1210,14 +1218,18 @@ fun HexarhythmApp() {
                                 AsyncImage(
                                     model = track.artworkUrl,
                                     contentDescription = "Album artwork",
-                                    modifier = Modifier.size(artworkWidth).background(Panel, RoundedCornerShape(24.dp))
+                                    modifier = Modifier.size(artworkWidth)
+                                        .graphicsLayer { scaleX = artworkScale; scaleY = artworkScale }
+                                        .background(Panel, RoundedCornerShape(24.dp))
                                 )
                             } else {
                                 Box(
-                                    Modifier.size(artworkWidth).background(
-                                        Brush.linearGradient(listOf(Color(0xFF3A1F7A), Color(0xFF12081F))),
-                                        RoundedCornerShape(24.dp)
-                                    ),
+                                    Modifier.size(artworkWidth)
+                                        .graphicsLayer { scaleX = artworkScale; scaleY = artworkScale }
+                                        .background(
+                                            Brush.linearGradient(listOf(Color(0xFF3A1F7A), Color(0xFF12081F))),
+                                            RoundedCornerShape(24.dp)
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) { Text("♫", fontSize = 82.sp, color = Color.White) }
                             }
@@ -1447,9 +1459,18 @@ fun HexarhythmApp() {
                 }
             }
 
-            AnimatedVisibility(visible = selectedTrack != null && !isPlayerExpanded, enter = fadeIn(), exit = fadeOut()) {
+            AnimatedVisibility(
+                visible = selectedTrack != null && !isPlayerExpanded,
+                enter = fadeIn(animationSpec = tween(MotionTokens.STANDARD)) +
+                    slideInVertically(
+                        initialOffsetY = { it / 3 },
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy)
+                    ),
+                exit = fadeOut(animationSpec = tween(MotionTokens.QUICK)) +
+                    slideOutVertically(targetOffsetY = { it / 4 }, animationSpec = tween(MotionTokens.QUICK))
+            ) {
                 selectedTrack?.let { track ->
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(Panel)) {
+                    Column(Modifier.fillMaxWidth().animateContentSize(animationSpec = MotionTokens.navigation).padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(Panel)) {
                         Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0xFF2A2A32))) {
                             Box(
                                 Modifier.fillMaxWidth(
