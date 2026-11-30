@@ -1376,6 +1376,34 @@ fun HexarhythmApp() {
                             }
                         }
                         item {
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = 22.dp, end = 18.dp, top = 20.dp, bottom = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Popular & trending", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                    Text("Discover what listeners are playing", color = Muted, fontSize = 11.sp)
+                                }
+                                TextButton(onClick = { trendingRetry++ }, enabled = !trendingLoading) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh trending music", tint = Violet, modifier = Modifier.size(18.dp))
+                                    Text("Refresh", color = Violet, fontSize = 12.sp)
+                                }
+                            }
+                            if (trendingTracks.isNotEmpty()) {
+                                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    items(trendingTracks.take(20), key = { "trend_${it.id}" }) { track ->
+                                        DiscoveryTrackCard(track, { playTrack(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
+                                    }
+                                }
+                            }
+                            when {
+                                trendingLoading && trendingTracks.isEmpty() -> Text("Loading popular music...", color = Muted, modifier = Modifier.padding(22.dp))
+                                trendingError && trendingTracks.isEmpty() -> Text("Could not load trending music. Tap refresh to try again.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp).clickable { trendingRetry++ })
+                                trendingTracks.isEmpty() -> Text("No trending tracks are available right now.", color = Muted, modifier = Modifier.padding(22.dp))
+                            }
+                            Text("Explore more music in Search.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp).clickable { selectedTab = "Search" })
+                        }
+                        item {
                             val tiles = buildList {
                                 if (favorites.isNotEmpty()) add(QuickTile("Favorites", favorites.first().artworkUrl, Icons.Rounded.Favorite) { selectedTab = "Library"; libraryView = "favorites" })
                                 playlists.take(3).forEach { pl ->
@@ -1462,34 +1490,7 @@ fun HexarhythmApp() {
                                 }
                             }
                         }
-                        item {
-                            Row(
-                                Modifier.fillMaxWidth().padding(start = 22.dp, end = 18.dp, top = 20.dp, bottom = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Popular & trending", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                                    Text("Discover what listeners are playing", color = Muted, fontSize = 11.sp)
-                                }
-                                TextButton(onClick = { trendingRetry++ }, enabled = !trendingLoading) {
-                                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh trending music", tint = Violet, modifier = Modifier.size(18.dp))
-                                    Text("Refresh", color = Violet, fontSize = 12.sp)
-                                }
-                            }
-                            if (trendingTracks.isNotEmpty()) {
-                                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                    items(trendingTracks.take(20), key = { "trend_${it.id}" }) { track ->
-                                        DiscoveryTrackCard(track, { playTrack(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
-                                    }
-                                }
-                            }
-                            when {
-                                trendingLoading && trendingTracks.isEmpty() -> Text("Loading popular music...", color = Muted, modifier = Modifier.padding(22.dp))
-                                trendingError && trendingTracks.isEmpty() -> Text("Could not load trending music. Tap refresh to try again.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp).clickable { trendingRetry++ })
-                                trendingTracks.isEmpty() -> Text("No trending tracks are available right now.", color = Muted, modifier = Modifier.padding(22.dp))
-                            }
-                            Text("Explore more music in Search.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp).clickable { selectedTab = "Search" })
-                        }
+
                     }
                 }
 
