@@ -14,7 +14,7 @@ interface AudioSourceProvider {
 }
 
 private class LocalFileAudioProvider : AudioSourceProvider {
-    override val id = "local"
+    override val id = "local_files"
 
     override fun supports(track: Track): Boolean =
         track.source == "On device" || track.streamUrl.startsWith("file:")
