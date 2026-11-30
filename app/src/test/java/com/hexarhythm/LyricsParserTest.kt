@@ -148,6 +148,21 @@ class LyricsParserTest {
     }
 
     @Test
+    fun findsActiveLyricLineUsingPlaybackPosition() {
+        val lines = listOf(
+            LyricLine(1000L, "First"),
+            LyricLine(2500L, "Second"),
+            LyricLine(5000L, "Third")
+        )
+
+        assertEquals(-1, LyricsRepository.findActiveLyricIndex(lines, 999L))
+        assertEquals(0, LyricsRepository.findActiveLyricIndex(lines, 1000L))
+        assertEquals(1, LyricsRepository.findActiveLyricIndex(lines, 4999L))
+        assertEquals(2, LyricsRepository.findActiveLyricIndex(lines, 9000L))
+        assertEquals(-1, LyricsRepository.findActiveLyricIndex(emptyList(), 9000L))
+    }
+
+    @Test
     fun sortsLinesByTimestamp() {
         val lines = LyricsRepository.parseLrc(
             "[00:05.00]Later\n[00:02.00]Earlier"
