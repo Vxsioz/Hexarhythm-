@@ -101,6 +101,27 @@ class LyricsParserTest {
         assertTrue(LyricsRepository.isCompatibleDuration(245.0, -1.0))
     }
 
+
+    @Test
+    fun matchesNonLatinSongAndArtistNames() {
+        assertTrue(
+            LyricsRepository.isCompatibleSearchResult(
+                "夜に駆ける",
+                "YOASOBI",
+                "夜に駆ける",
+                "YOASOBI"
+            )
+        )
+        assertTrue(
+            LyricsRepository.isCompatibleSearchResult(
+                "사건의 지평선",
+                "윤하",
+                "사건의 지평선",
+                "윤하"
+            )
+        )
+    }
+
     @Test
     fun sortsLinesByTimestamp() {
         val lines = LyricsRepository.parseLrc(
