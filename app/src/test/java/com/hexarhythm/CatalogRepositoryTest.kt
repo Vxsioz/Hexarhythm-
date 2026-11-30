@@ -37,7 +37,23 @@ class CatalogRepositoryTest {
         assertEquals(3, entry.sources.size)
         assertTrue(entry.sources.any { it.providerKey == "audius" })
         assertTrue(entry.sources.any { it.providerKey == "extension:provider" })
-        assertEquals(apple.id, entry.track.id)
+        assertEquals(audius.id, entry.track.id)
+    }
+
+    @Test
+    fun playableSourceIsChosenOverRicherMetadataOnlyEntry() {
+        val apple = track("apple-1", "Apple Music", album = "Hurry Up, We're Dreaming")
+        val audius = track("audius-1", "Audius", streamUrl = "https://audio.example/a.mp3")
+        val entry = CatalogEntry.group(listOf(apple, audius)).single()
+        assertEquals("audius-1", entry.track.id)
+    }
+
+    @Test
+    fun previewDoesNotWinOverFullTrackCandidate() {
+        val preview = track("preview", "Preview", streamUrl = "https://audio.example/preview.mp3").copy(isPreview = true)
+        val full = track("full", "Audius", streamUrl = "https://audio.example/full.mp3")
+        val entry = CatalogEntry.group(listOf(preview, full)).single()
+        assertEquals("full", entry.track.id)
     }
 
     @Test

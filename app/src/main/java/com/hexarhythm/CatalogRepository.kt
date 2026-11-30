@@ -66,9 +66,10 @@ data class CatalogEntry(
                 val uniqueSources = variants.distinctBy { it.providerKey + "|" + it.id }
                 CatalogEntry(
                     track = uniqueSources.maxWithOrNull(
-                        compareBy<Track> { metadataCompleteness(it) }
+                        compareBy<Track> { if (it.isPreview) 0 else 1 }
+                            .thenBy { if (it.streamUrl.isNotBlank() || it.id.startsWith("ext:") || it.source.equals("On device", true)) 1 else 0 }
+                            .thenBy { metadataCompleteness(it) }
                             .thenBy { if (it.artworkUrl.isNullOrBlank()) 0 else 1 }
-                            .thenBy { if (it.streamUrl.isBlank()) 0 else 1 }
                     ) ?: variants.first(),
                     sources = uniqueSources
                 )

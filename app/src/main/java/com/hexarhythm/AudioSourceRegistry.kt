@@ -51,8 +51,11 @@ object AudioSourceRegistry {
     }
 
     /** Tries every eligible provider rather than stopping at the first provider that claims support. */
-    fun resolve(track: Track): Uri? = activeProviders().firstNotNullOfOrNull { provider ->
-        if (provider.supports(track)) provider.resolve(track) else null
+    fun resolve(track: Track): Uri? {
+        if (track.isPreview) return null
+        return activeProviders().firstNotNullOfOrNull { provider ->
+            if (provider.supports(track)) provider.resolve(track) else null
+        }
     }
 
     fun canPlay(track: Track): Boolean = resolve(track) != null
