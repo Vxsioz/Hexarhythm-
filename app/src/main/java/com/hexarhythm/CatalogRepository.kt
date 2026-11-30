@@ -211,9 +211,13 @@ object CatalogRepository {
                         .sortedWith(compareByDescending<Track> { TrackMatcher.sourcePreference(it) }.thenBy { it.providerKey }.thenBy { it.id })
                         .filter { classify(it).eligible && canPlay(it) }
                     val verified = eligible.firstOrNull { verify(it) }
+                    // Eligibility alone is insufficient: an eligible URL may be expired or invalid.
+                    // Search elsewhere whenever no candidate has passed verification.
                     val resolved = verified
-                        ?: if (eligible.isEmpty() && lookups.incrementAndGet() <= maxCrossProviderLookups) {
-                            resolveElsewhere(entry.track)?.takeIf { classify(it).eligible }
+                        ?: if (lookups.incrementAndGet() <= maxCrossProviderLookups) {
+                            resolveElsewhere(entry.track)?.takeIf {
+                                classify(it).eligible && canPlay(it) && verify(it)
+                            }
                         } else null
                     if (resolved != null) {
                         Triple(entry, resolved.withMetadataFrom(entry.track), null)

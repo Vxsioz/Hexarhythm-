@@ -93,7 +93,9 @@ object SourceVerifier {
     private val cache = ConcurrentHashMap<String, Cached>()
 
     internal fun reset() { probe = NetworkSourceProbe; cache.clear() }
-    fun invalidate(url: String?) { if (!url.isNullOrBlank()) cache.remove(url) }
+    fun invalidate(url: String?) {
+        if (!url.isNullOrBlank()) cache.keys.filter { it.startsWith("$url|") }.forEach(cache::remove)
+    }
 
     suspend fun verify(track: Track): SourceVerdict {
         val url = track.streamUrl
@@ -103,7 +105,8 @@ object SourceVerifier {
         }
         if (!isPublicHttpsUrl(url)) return SourceVerdict(false, "Not a public HTTPS source")
         val now = System.currentTimeMillis()
-        cache[url]?.let { c ->
+        val cacheKey = url + "|" + track.durationSeconds
+        cache[cacheKey]?.let { c ->
             val ttl = if (c.verdict.ok) OK_TTL_MS else FAIL_TTL_MS
             if (now - c.at < ttl) return c.verdict
         }
@@ -114,7 +117,7 @@ object SourceVerifier {
         } catch (e: Exception) {
             SourceVerdict(false, e.message?.take(80) ?: "Unreachable")
         }
-        cache[url] = Cached(verdict, now)
+        cache[cacheKey] = Cached(verdict, now)
         if (cache.size > 400) cache.keys.take(100).forEach { cache.remove(it) }
         return verdict
     }
@@ -130,13 +133,16 @@ object SourceVerifier {
             return SourceVerdict(false, "Not audio (${type.ifBlank { "unknown type" }})")
         }
         val total = result.totalBytes
+        if (total == null && track.durationSeconds >= 60) {
+            return SourceVerdict(false, "Audio length could not be verified")
+        }
         if (total != null) {
             if (total < MIN_AUDIO_BYTES) return SourceVerdict(false, "Audio is too short to be a full track")
             if (track.durationSeconds >= 60 && total < track.durationSeconds * MIN_BYTES_PER_SECOND) {
                 return SourceVerdict(false, "Audio is far smaller than a full-length track")
             }
         }
-        return SourceVerdict(true, "Verified")
+        return SourceVerdict(true, "Verified audio response; duration remains provider-reported")
     }
 }
 

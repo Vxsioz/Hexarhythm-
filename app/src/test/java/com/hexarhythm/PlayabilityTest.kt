@@ -76,6 +76,21 @@ class PlayabilityTest {
         assertEquals("USUG11100001", result.playable.single().isrc)
     }
 
+    @Test fun failedEligibleSourceStillTriggersCrossProviderFallback() = runBlocking {
+        val expired = track("expired", stream = "https://audio.example.org/expired.mp3")
+        val replacement = track("replacement", source = "Internet Archive", stream = "https://archive.example.org/full.mp3")
+        var fallbackCalls = 0
+        val result = CatalogRepository.partition(
+            listOf(expired),
+            canPlay = { true },
+            verify = { it.id != "expired" },
+            resolveElsewhere = { fallbackCalls++; replacement }
+        )
+        assertEquals(1, fallbackCalls)
+        assertEquals(listOf("replacement"), result.playable.map { it.id })
+        assertTrue(result.unavailable.isEmpty())
+    }
+
     // 4: exact ISRC beats an inaccurate title match
     @Test fun exactIsrcBeatsAnInaccurateTitleMatch() {
         val target = track("t", isrc = "USUG11100001")
@@ -138,6 +153,7 @@ class PlayabilityTest {
         assertFalse(SourceVerifier.judge(t, ProbeResult(200, "audio/mpeg", 30_000)).ok)
         assertFalse("30-second clip for a 4-minute song", SourceVerifier.judge(t, ProbeResult(200, "audio/mpeg", 480_000)).ok)
         assertTrue(SourceVerifier.judge(t, ProbeResult(200, "audio/mpeg", 5_000_000)).ok)
+        assertFalse("unknown size cannot prove a full-length song", SourceVerifier.judge(t, ProbeResult(200, "audio/mpeg", null)).ok)
         assertTrue("radio streams have no length", SourceVerifier.judge(track("r", duration = 0), ProbeResult(200, "audio/aac", null)).ok)
     }
 
