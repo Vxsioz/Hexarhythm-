@@ -71,7 +71,7 @@ class InternetArchiveRepositoryTest {
             .put("files", JSONArray()
                 .put(JSONObject().put("name", "private.mp3").put("format", "MP3").put("private", "true"))
                 .put(JSONObject().put("name", "cover.jpg").put("format", "JPEG"))
-                .put(JSONObject().put("name", "public.ogg").put("format", "Ogg Vorbis")))
+                .put(JSONObject().put("name", "public.ogg").put("format", "Ogg Vorbis").put("length", "180")))
         val track = InternetArchiveRepository.parseTrack("archive-audio", item)
         assertNotNull(track)
         assertTrue(track!!.streamUrl.endsWith("public.ogg"))

@@ -66,7 +66,7 @@ object InternetArchiveRepository {
 
     internal fun isPermittedLicense(licenseUrl: String): Boolean {
         val value = licenseUrl.trim().lowercase(Locale.ROOT).trimEnd('/')
-        val publicDomain = Regex("^https?://creativecommons\\\\.org/publicdomain/(zero|mark)/1\\.0$").matches(value)
+        val publicDomain = Regex("^https?://creativecommons\\.org/publicdomain/(zero|mark)/1\\.0$").matches(value)
         val attribution = Regex("^https?://creativecommons\\.org/licenses/by(-sa)?/[0-9.]+$").matches(value)
         return publicDomain || attribution
     }
