@@ -210,7 +210,7 @@ object ExtensionManager {
         val knownIds = builtIns.map { it.id }.toSet()
         require(ids.all { it in knownIds }) { "Extension order contains an unknown extension." }
         val completeOrder = (ids + builtIns.map { it.id }).distinct()
-        val json = JSONArray().apply { completeOrder.forEach(::put) }
+        val json = JSONArray().apply { completeOrder.forEach { put(it) } }
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
             .edit()
             .putString(ORDER_KEY, json.toString())
