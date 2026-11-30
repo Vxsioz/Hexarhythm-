@@ -335,6 +335,19 @@ fun HexarhythmApp() {
         }
     }
 
+    fun mediaItem(track: Track, playableSource: Track = track): MediaItem {
+        val metadata = androidx.media3.common.MediaMetadata.Builder()
+            .setTitle(track.title)
+            .setArtist(track.artist)
+            .setSubtitle(if (track.isPreview) "30-second Apple Music preview" else playableSource.source)
+            .setArtworkUri(track.artworkUrl?.let { android.net.Uri.parse(it) })
+            .build()
+        val playableUri = AudioSourceRegistry.resolve(playableSource)
+            ?: throw IllegalArgumentException("No playable audio provider is available for this track.")
+        // Keep the catalogue identity in the queue; only the resolved URI comes from the audio provider.
+        return MediaItem.Builder().setMediaId(track.id).setUri(playableUri).setMediaMetadata(metadata).build()
+    }
+
     DisposableEffect(player, searchResults, favorites, importedTracks) {
         val controller = player
         val listener = object : Player.Listener {
@@ -515,19 +528,6 @@ fun HexarhythmApp() {
             searchError = null
             isSearching = false
         }
-    }
-
-    fun mediaItem(track: Track, playableSource: Track = track): MediaItem {
-        val metadata = androidx.media3.common.MediaMetadata.Builder()
-            .setTitle(track.title)
-            .setArtist(track.artist)
-            .setSubtitle(if (track.isPreview) "30-second Apple Music preview" else playableSource.source)
-            .setArtworkUri(track.artworkUrl?.let { android.net.Uri.parse(it) })
-            .build()
-        val playableUri = AudioSourceRegistry.resolve(playableSource)
-            ?: throw IllegalArgumentException("No playable audio provider is available for this track.")
-        // Keep the catalogue identity in the queue; only the resolved URI comes from the audio provider.
-        return MediaItem.Builder().setMediaId(track.id).setUri(playableUri).setMediaMetadata(metadata).build()
     }
 
     suspend fun resolvePlaybackSource(track: Track): Track? {
