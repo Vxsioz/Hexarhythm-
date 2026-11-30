@@ -38,7 +38,7 @@ class ProviderRuntimeTest {
     ) = InstalledExtensionPackage(manifest, granted, enabled)
 
     private val goodJson = """{"results":[
-        {"id":"1","title":"Song One","artist":"Artist","artwork":"https://cdn.example.org/a.jpg","stream":"https://cdn.example.org/a.mp3","duration":200},
+        {"id":"1","title":"Song One","artist":"Artist","artwork":"https://cdn.example.org/a.jpg","stream":"https://cdn.example.org/a.mp3","duration":200,"album":"Album One","isrc":"USUG11100001"},
         {"id":"2","title":"Song Two","artist":"Artist","stream":"http://insecure.example.org/b.mp3"},
         {"id":"3","artist":"No title"},
         {"title":"No id","artist":"Artist"}
@@ -63,6 +63,8 @@ class ProviderRuntimeTest {
         assertEquals("ext:demo:1", tracks[0].id)
         assertEquals("https://cdn.example.org/a.mp3", tracks[0].streamUrl)
         assertEquals(200, tracks[0].durationSeconds)
+        assertEquals("Album One", tracks[0].album)
+        assertEquals("USUG11100001", tracks[0].isrc)
         // Insecure stream URLs are never accepted.
         assertEquals("", tracks[1].streamUrl)
     }

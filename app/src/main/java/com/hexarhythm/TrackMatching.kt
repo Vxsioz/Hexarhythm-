@@ -1,0 +1,59 @@
+package com.hexarhythm
+
+import java.text.Normalizer
+import java.util.Locale
+import kotlin.math.max
+
+/** Conservative cross-catalogue matching. Metadata matches never grant playback rights. */
+object TrackMatcher {
+    data class Match(val track: Track, val score: Int)
+
+    fun rank(target: Track, candidates: Iterable<Track>): List<Match> =
+        candidates.mapNotNull { candidate -> score(target, candidate)?.let { Match(candidate, it) } }
+            .sortedWith(compareByDescending<Match> { it.score }.thenBy { it.track.source.lowercase(Locale.ROOT) })
+
+    fun score(target: Track, candidate: Track): Int? {
+        val targetIsrc = target.isrc.normalizedIsrc()
+        val candidateIsrc = candidate.isrc.normalizedIsrc()
+        if (targetIsrc != null && candidateIsrc != null) return if (targetIsrc == candidateIsrc) 100 else null
+
+        val titleScore = similarity(normalize(target.title), normalize(candidate.title))
+        val artistScore = similarity(normalize(target.artist), normalize(candidate.artist))
+        if (titleScore < 0.94 || artistScore < 0.90) return null
+        if (target.durationSeconds > 0 && candidate.durationSeconds > 0) {
+            val difference = kotlin.math.abs(target.durationSeconds - candidate.durationSeconds)
+            val tolerance = max(12, (max(target.durationSeconds, candidate.durationSeconds) * 0.05).toInt())
+            if (difference > tolerance) return null
+        }
+        val durationBonus = if (target.durationSeconds > 0 && candidate.durationSeconds > 0) 3 else 0
+        val albumBonus = if (normalize(target.album).isNotBlank() && normalize(target.album) == normalize(candidate.album)) 2 else 0
+        return (90 + durationBonus + albumBonus).coerceAtMost(99)
+    }
+
+    internal fun normalize(value: String): String =
+        Normalizer.normalize(value.trim(), Normalizer.Form.NFKC)
+            .lowercase(Locale.ROOT)
+            .replace(Regex("\\([^)]*\\)"), " ")
+            .replace(Regex("\\[[^]]*]"), " ")
+            .replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ")
+            .trim().replace(Regex("\\s+"), " ")
+
+    private fun String?.normalizedIsrc(): String? =
+        this?.uppercase(Locale.ROOT)?.filter { it.isLetterOrDigit() }?.takeIf { it.length == 12 }
+
+    private fun similarity(first: String, second: String): Double {
+        if (first.isBlank() || second.isBlank()) return 0.0
+        if (first == second) return 1.0
+        val previous = IntArray(second.length + 1) { it }
+        val current = IntArray(second.length + 1)
+        for (i in first.indices) {
+            current[0] = i + 1
+            for (j in second.indices) {
+                val cost = if (first[i] == second[j]) 0 else 1
+                current[j + 1] = minOf(current[j] + 1, previous[j + 1] + 1, previous[j] + cost)
+            }
+            for (j in previous.indices) previous[j] = current[j]
+        }
+        return 1.0 - previous[second.length].toDouble() / max(first.length, second.length)
+    }
+}

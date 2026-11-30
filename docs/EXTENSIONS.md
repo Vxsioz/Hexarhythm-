@@ -13,6 +13,10 @@ Open **Extensions → Discover Providers**, review the provider description and 
 
 Third-party manifests cannot request account credentials, playback-control permissions, or execute downloaded code. Stream and artwork URLs must use public HTTPS hosts. Search responses are bounded.
 
+## Catalogue matching
+
+Catalogue metadata and playable audio are separate. Hexarhythm can search enabled stream-capable providers for an equivalent recording. An exact ISRC match is strongest; without ISRC, normalized title and artist must match closely and known durations must be compatible. Weak matches are rejected. A candidate must still belong to an enabled provider with audio-stream permission and a valid public HTTPS URL. Metadata matching never grants playback rights.
+
 ## Provider claims and restrictions
 
 Ad-free and no-account labels are shown only for entries curated in the Hexarhythm directory after checking the provider's published information. A provider cannot make itself ad-free simply by setting a field in an imported manifest.

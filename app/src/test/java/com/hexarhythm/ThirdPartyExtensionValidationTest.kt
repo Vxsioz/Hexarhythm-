@@ -23,6 +23,11 @@ class ThirdPartyExtensionValidationTest {
     @Test
     fun acceptsHttpsDeclarativeProviderManifest() {
         assertNull(validPackage().validate())
+        val mapped = validPackage().copy(fields = ProviderFieldMap(album = "release", isrc = "recording_code"))
+        assertNull(mapped.validate())
+        val restored = ThirdPartyExtensionPackage.parse(mapped.toJson().toString())
+        assertEquals("release", restored.fields.album)
+        assertEquals("recording_code", restored.fields.isrc)
     }
 
     @Test

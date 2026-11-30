@@ -1,0 +1,37 @@
+package com.hexarhythm
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TrackMatcherTest {
+    private fun track(title: String = "Midnight City", artist: String = "M83", duration: Int = 240,
+        album: String = "Hurry Up, We're Dreaming", isrc: String? = null, source: String = "Catalogue") =
+        Track("$source-$title", title, artist, "Electronic", null, duration,
+            "https://audio.example.org/song.mp3", source, album = album, isrc = isrc)
+
+    @Test fun exactIsrcIsTheStrongestMatch() {
+        assertEquals(100, TrackMatcher.score(track(isrc = "USUG11100001"),
+            track(title = "Alternate spelling", artist = "Other artist", isrc = "usug-111-00001")))
+    }
+    @Test fun conflictingKnownIsrcRejectsCandidateEvenWhenTitleMatches() {
+        assertNull(TrackMatcher.score(track(isrc = "USUG11100001"), track(isrc = "USUG11100002")))
+    }
+    @Test fun normalizedTitleAndArtistCanMatchAcrossProviders() {
+        assertTrue((TrackMatcher.score(track(), track(title = "MIDNIGHT-CITY", artist = "m83", source = "Provider")) ?: 0) >= 90)
+    }
+    @Test fun differentRecordingDurationIsRejected() {
+        assertNull(TrackMatcher.score(track(duration = 240), track(duration = 190)))
+    }
+    @Test fun unrelatedArtistIsRejected() {
+        assertNull(TrackMatcher.score(track(), track(artist = "Someone Else")))
+    }
+    @Test fun rankingPrefersIsrcOverMetadataFallback() {
+        val target = track(isrc = "USUG11100001")
+        val ranked = TrackMatcher.rank(target, listOf(track(source = "Weak"),
+            track(title = "Alternate title", artist = "Alternate artist", isrc = "USUG11100001", source = "Exact")))
+        assertEquals("Exact", ranked.first().track.source)
+        assertEquals(100, ranked.first().score)
+    }
+}

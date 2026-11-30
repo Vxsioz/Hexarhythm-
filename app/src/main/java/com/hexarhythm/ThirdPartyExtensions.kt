@@ -77,7 +77,7 @@ data class ThirdPartyExtensionPackage(
         if (lyricsPath != null && badRelativePath(lyricsPath)) return "Lyrics must use a safe relative endpoint."
         if (resultsPath.length > 64 || !resultsPath.matches(Regex("[A-Za-z0-9_.]*"))) return "Invalid results path."
         val fieldNames = listOf(fields.id, fields.title, fields.artist, fields.artwork, fields.stream,
-            fields.duration, fields.genre, fields.lyrics)
+            fields.duration, fields.genre, fields.lyrics, fields.album, fields.isrc)
         if (fieldNames.any { !validFieldName(it) }) return "Provider response field names must be simple JSON keys."
         if (apiVersion < 1) return "Invalid provider API version."
         if (apiVersion > ProviderRuntime.API_VERSION) return "This provider needs a newer version of Hexarhythm."
@@ -134,7 +134,7 @@ data class ThirdPartyExtensionPackage(
         put("fields", JSONObject().apply {
             put("id", fields.id); put("title", fields.title); put("artist", fields.artist)
             put("artwork", fields.artwork); put("stream", fields.stream); put("duration", fields.duration)
-            put("genre", fields.genre); put("lyrics", fields.lyrics)
+            put("genre", fields.genre); put("lyrics", fields.lyrics); put("album", fields.album); put("isrc", fields.isrc)
         })
         put("capabilities", JSONArray().apply { capabilities.forEach { put(it.name) } })
         put("permissions", JSONArray().apply { permissions.forEach { put(it.name) } })
@@ -186,7 +186,7 @@ data class ThirdPartyExtensionPackage(
                     ProviderFieldMap(
                         id = name("id", "id"), title = name("title", "title"), artist = name("artist", "artist"),
                         artwork = name("artwork", "artwork"), stream = name("stream", "stream"),
-                        duration = name("duration", "duration"), genre = name("genre", "genre"), lyrics = name("lyrics", "lyrics")
+                        duration = name("duration", "duration"), genre = name("genre", "genre"), lyrics = name("lyrics", "lyrics"), album = name("album", "album"), isrc = name("isrc", "isrc")
                     )
                 } ?: ProviderFieldMap()
             )
@@ -212,7 +212,9 @@ data class ProviderFieldMap(
     val stream: String = "stream",
     val duration: String = "duration",
     val genre: String = "genre",
-    val lyrics: String = "lyrics"
+    val lyrics: String = "lyrics",
+    val album: String = "album",
+    val isrc: String = "isrc"
 )
 
 data class InstalledExtensionPackage(
