@@ -3,6 +3,7 @@ package com.hexarhythm
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.Animatable
 import android.app.Activity
@@ -97,6 +98,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -792,14 +795,12 @@ fun HexarhythmApp() {
                 "Search" -> {
                     Column(Modifier.weight(1f)) {
                         Text("Search", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
-                        TextField(
+                        SelectAllTextField(
                             value = query,
                             onValueChange = { query = it },
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
-                            placeholder = { Text("What do you want to listen to?", color = Muted) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(22.dp),
-                            colors = TextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent)
+                            placeholder = "What do you want to listen to?",
+                            shape = RoundedCornerShape(22.dp)
                         )
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("Trending", "Hip-Hop", "Electronic", "Rock", "Pop", "Lo-fi", "R&B", "Dance").forEach { suggestion ->
@@ -808,14 +809,12 @@ fun HexarhythmApp() {
                         }
                         Text("PEOPLE", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, modifier = Modifier.padding(start = 22.dp, top = 4.dp, bottom = 4.dp))
                         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                            TextField(
+                            SelectAllTextField(
                                 value = profileQuery,
                                 onValueChange = { profileQuery = it },
                                 modifier = Modifier.weight(1f),
-                                placeholder = { Text("Find people by username or ID", color = Muted) },
-                                singleLine = true,
-                                shape = RoundedCornerShape(20.dp),
-                                colors = TextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent)
+                                placeholder = "Find people by username or ID",
+                                shape = RoundedCornerShape(20.dp)
                             )
                             TextButton(enabled = profileQuery.trim().length >= 2 && !profileSearchLoading, onClick = {
                                 profileSearchScope.launch {
@@ -1464,20 +1463,30 @@ fun HexarhythmApp() {
                             }
                         }
                         item {
-                            Text("Trending this week", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 22.dp, top = 22.dp, bottom = 10.dp))
-                            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                items(trendingTracks.take(20), key = { "trend_${it.id}" }) { track ->
-                                    DiscoveryTrackCard(track, { playTrack(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = 22.dp, end = 18.dp, top = 20.dp, bottom = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Popular & trending", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                    Text("Discover what listeners are playing", color = Muted, fontSize = 11.sp)
+                                }
+                                TextButton(onClick = { trendingRetry++ }, enabled = !trendingLoading) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh trending music", tint = Violet, modifier = Modifier.size(18.dp))
+                                    Text("Refresh", color = Violet, fontSize = 12.sp)
                                 }
                             }
-                            if (trendingLoading) {
-                                Text("Loading trending tracks...", color = Muted, modifier = Modifier.padding(22.dp))
-                            } else if (trendingError) {
-                                Text("Could not load trending tracks. Check your connection and try again.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp).clickable {
-                                    trendingRetry++
-                                })
-                            } else if (trendingTracks.isEmpty()) {
-                                Text("No trending tracks are available right now.", color = Muted, modifier = Modifier.padding(22.dp))
+                            if (trendingTracks.isNotEmpty()) {
+                                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    items(trendingTracks.take(20), key = { "trend_${it.id}" }) { track ->
+                                        DiscoveryTrackCard(track, { playTrack(track) }, { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuTrack = track })
+                                    }
+                                }
+                            }
+                            when {
+                                trendingLoading && trendingTracks.isEmpty() -> Text("Loading popular music...", color = Muted, modifier = Modifier.padding(22.dp))
+                                trendingError && trendingTracks.isEmpty() -> Text("Could not load trending music. Tap refresh to try again.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp).clickable { trendingRetry++ })
+                                trendingTracks.isEmpty() -> Text("No trending tracks are available right now.", color = Muted, modifier = Modifier.padding(22.dp))
                             }
                             Text("Explore more music in Search.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp).clickable { selectedTab = "Search" })
                         }
@@ -1739,13 +1748,12 @@ fun HexarhythmApp() {
                     onDismissRequest = { showCreatePlaylist = false; newPlaylistName = "" },
                     title = { Text("Create playlist") },
                     text = {
-                        TextField(
+                        SelectAllTextField(
                             value = newPlaylistName,
                             onValueChange = { newPlaylistName = it.take(40) },
-                            singleLine = true,
-                            placeholder = { Text("Playlist name", color = Muted) },
+                            placeholder = "Playlist name",
                             shape = RoundedCornerShape(14.dp),
-                            colors = TextFieldDefaults.colors(focusedContainerColor = Ink, unfocusedContainerColor = Ink, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent)
+                            containerColor = Ink
                         )
                     },
                     confirmButton = {
@@ -1965,6 +1973,43 @@ private fun formatPlaybackTime(milliseconds: Long): String {
     return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
 }
 
+
+
+@Composable
+private fun SelectAllTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String,
+    shape: RoundedCornerShape = RoundedCornerShape(20.dp),
+    containerColor: Color = Panel
+) {
+    var fieldValue by remember { mutableStateOf(TextFieldValue(value)) }
+    LaunchedEffect(value) {
+        if (fieldValue.text != value) fieldValue = TextFieldValue(value, selection = TextRange(value.length))
+    }
+    TextField(
+        value = fieldValue,
+        onValueChange = {
+            fieldValue = it
+            onValueChange(it.text)
+        },
+        modifier = modifier.pointerInput(Unit) {
+            detectTapGestures(onDoubleTap = {
+                fieldValue = fieldValue.copy(selection = TextRange(0, fieldValue.text.length))
+            })
+        },
+        placeholder = { Text(placeholder, color = Muted) },
+        singleLine = true,
+        shape = shape,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = containerColor,
+            unfocusedContainerColor = containerColor,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent
+        )
+    )
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
