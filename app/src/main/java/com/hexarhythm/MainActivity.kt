@@ -321,7 +321,7 @@ fun HexarhythmApp() {
         }).distinctBy { it.id }
     }
 
-    val activeLyricIndex = lyrics?.lines?.indexOfLast { it.timestampMs <= playbackPosition } ?: -1
+    val activeLyricIndex = lyrics?.let { LyricsRepository.findActiveLyricIndex(it.lines, playbackPosition) } ?: -1
 
     LaunchedEffect(showLyrics, activeLyricIndex) {
         if (showLyrics && activeLyricIndex >= 0 && lyrics?.isSynced == true && lyrics?.lines?.isNotEmpty() == true) {
