@@ -14,7 +14,10 @@ object TrackMatcher {
 
     fun rankAlternatives(target: Track, candidates: Iterable<Track>, excludedSources: Set<String>): List<Match> {
         val excluded = excludedSources.map { it.trim().lowercase(Locale.ROOT) }.toSet()
-        return rank(target, candidates).filterNot { it.track.source.trim().lowercase(Locale.ROOT) in excluded }
+        return rank(target, candidates).filterNot { match ->
+            match.track.providerKey in excluded ||
+                match.track.source.trim().lowercase(Locale.ROOT) in excluded
+        }
     }
 
     fun score(target: Track, candidate: Track): Int? {
@@ -62,3 +65,24 @@ object TrackMatcher {
         return 1.0 - previous[second.length].toDouble() / max(first.length, second.length)
     }
 }
+
+/** Stable provider identity, independent of a provider's user-facing display name. */
+object TrackProviderIdentity {
+    const val EXTRA_PROVIDER_KEY = "com.hexarhythm.extra.PROVIDER_KEY"
+}
+
+val Track.providerKey: String
+    get() {
+        if (id.startsWith("ext:")) {
+            val packageId = id.removePrefix("ext:").substringBefore(':')
+            if (packageId.isNotBlank()) return "extension:${packageId.lowercase(Locale.ROOT)}"
+        }
+        if (source.equals("Audius", ignoreCase = true)) return "audius"
+        if (streamUrl.contains("/storage/v1/object/public/community-audio/", ignoreCase = true)) {
+            return "community_uploads"
+        }
+        if (source.equals("On device", ignoreCase = true) || streamUrl.startsWith("file:", ignoreCase = true)) {
+            return "local_files"
+        }
+        return "source:${source.trim().lowercase(Locale.ROOT)}"
+    }

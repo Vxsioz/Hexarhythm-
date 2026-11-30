@@ -48,3 +48,22 @@ class TrackMatcherTest {
         assertEquals(listOf("Other"), ranked.map { it.track.source })
     }
 }
+    @Test fun alternateProviderExclusionUsesStableExtensionIdWhenNamesCollide() {
+        val target = track()
+        val first = track(source = "Same Display Name").copy(id = "ext:first_provider:track-1")
+        val second = track(source = "Same Display Name").copy(id = "ext:second_provider:track-2")
+        val ranked = TrackMatcher.rankAlternatives(target, listOf(first, second), setOf("extension:first_provider"))
+        assertEquals(listOf("ext:second_provider:track-2"), ranked.map { it.track.id })
+    }
+
+    @Test fun providerKeyFallsBackToNormalizedDisplayNameForLegacyTracks() {
+        assertEquals("source:community upload", track(source = "Community Upload").providerKey)
+    }
+
+    @Test fun communityUploadUsesStableBuiltInProviderKey() {
+        val community = track(source = "Community Upload").copy(
+            streamUrl = "https://example.org/storage/v1/object/public/community-audio/song.mp3"
+        )
+        assertEquals("community_uploads", community.providerKey)
+    }
+

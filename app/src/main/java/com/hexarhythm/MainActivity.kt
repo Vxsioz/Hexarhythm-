@@ -138,6 +138,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 private val Ink = Color(0xFF000000)
 private val Panel = Color(0xFF121216)
@@ -343,6 +345,9 @@ fun HexarhythmApp() {
             .setArtist(track.artist)
             .setSubtitle(playableSource.source)
             .setArtworkUri(track.artworkUrl?.let { android.net.Uri.parse(it) })
+            .setExtras(android.os.Bundle().apply {
+                putString(TrackProviderIdentity.EXTRA_PROVIDER_KEY, playableSource.providerKey)
+            })
             .build()
         val playableUri = AudioSourceRegistry.resolve(playableSource)
             ?: throw IllegalArgumentException("No playable audio provider is available for this track.")
@@ -397,7 +402,11 @@ fun HexarhythmApp() {
                 val item = controller?.currentMediaItem ?: return
                 val mediaId = item.mediaId
                 val track = playbackTracks[mediaId] ?: selectedTrack ?: return
-                val failedSource = item.mediaMetadata.subtitle?.toString()?.trim().orEmpty()
+                val failedSource = item.mediaMetadata.extras
+                    ?.getString(TrackProviderIdentity.EXTRA_PROVIDER_KEY)
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: item.mediaMetadata.subtitle?.toString()?.trim().orEmpty()
                 if (failedSource.isBlank() || fallbackInProgress.contains(mediaId)) return
                 val attempted = fallbackAttempts.getOrPut(mediaId) { mutableSetOf() }
                 attempted += failedSource
@@ -581,14 +590,22 @@ fun HexarhythmApp() {
                     val resolvedQueue = coroutineScope {
                         requestedQueue.map { queuedTrack ->
                             async {
-                                queuedTrack to withContext(Dispatchers.IO) {
-                                    resolvePlaybackSource(queuedTrack)
+                                val playableSource = if (queuedTrack.identityKey == track.identityKey) {
+                                    source
+                                } else {
+                                    queueResolutionSemaphore.withPermit {
+                                        withContext(Dispatchers.IO) {
+                                            resolvePlaybackSource(queuedTrack)
+                                        }
+                                    }
                                 }
+                                queuedTrack to playableSource
                             }
                         }.awaitAll()
                     }.mapNotNull { (queuedTrack, playableSource) ->
                         playableSource?.let { queuedTrack to it }
                     }
+                    if (playbackRequestId != requestId) return@launch
                     resolvedQueue.forEach { (queuedTrack, _) ->
                         playbackTracks[queuedTrack.id] = queuedTrack
                     }
@@ -637,6 +654,7 @@ fun HexarhythmApp() {
     }
 
     val queueResolutionMutex = remember { kotlinx.coroutines.sync.Mutex() }
+    val queueResolutionSemaphore = remember { Semaphore(3) }
 
     fun enqueueResolvedTrack(track: Track, playImmediatelyNext: Boolean) {
         val controller = player ?: return
