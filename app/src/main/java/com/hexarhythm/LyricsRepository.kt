@@ -122,6 +122,22 @@ object LyricsRepository {
         return result
     }
 
+    internal fun findActiveWordIndex(words: List<LyricWord>, positionMs: Long): Int {
+        var low = 0
+        var high = words.lastIndex
+        var result = -1
+        while (low <= high) {
+            val mid = low + (high - low) / 2
+            if (words[mid].timestampMs <= positionMs) {
+                result = mid
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        return result
+    }
+
     internal fun isCompatibleSearchResult(
         trackTitle: String,
         trackArtist: String,
