@@ -206,6 +206,33 @@ fun HexarhythmApp() {
             }
         }
     }
+    var extensionCandidate by remember { mutableStateOf<ThirdPartyExtensionPackage?>(null) }
+    var extensionError by remember { mutableStateOf<String?>(null) }
+    var installedPackages by remember { mutableStateOf(ThirdPartyExtensionStore.installed(context)) }
+    val extensionScope = rememberCoroutineScope()
+    val extensionImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            extensionScope.launch {
+                val raw = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                            ?: error("Could not read the extension manifest.")
+                    }
+                }
+                raw.onSuccess { json ->
+                    runCatching { ThirdPartyExtensionPackage.parse(json) }
+                        .onSuccess { manifest ->
+                            val error = manifest.validate()
+                            if (error == null) {
+                                extensionCandidate = manifest
+                                extensionError = null
+                            } else extensionError = error
+                        }
+                        .onFailure { extensionError = it.message ?: "Invalid extension manifest." }
+                }.onFailure { extensionError = it.message ?: "Could not read the extension manifest." }
+            }
+        }
+    }
     var trendingTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
     var trendingLoading by remember { mutableStateOf(true) }
     var trendingError by remember { mutableStateOf(false) }
@@ -866,6 +893,19 @@ fun HexarhythmApp() {
                                 fontSize = 13.sp,
                                 modifier = Modifier.padding(top = 5.dp, bottom = 16.dp)
                             )
+                            TextButton(
+                                onClick = { extensionImportLauncher.launch(arrayOf("application/json", "text/*")) },
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            ) {
+                                Icon(Icons.Rounded.Add, null, tint = Violet)
+                                Text("Install provider manifest", color = Violet)
+                            }
+                            Text(
+                                "Third-party packages are declarative only. They cannot run downloaded code or access service passwords.",
+                                color = Muted,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(bottom = 10.dp)
+                            )
                         }
                         items(extensionList, key = { it.id }) { extension ->
                             Column(
@@ -905,6 +945,74 @@ fun HexarhythmApp() {
                                 }
                             }
                         }
+                        items(installedPackages, key = { "installed_${it.manifest.id}" }) { installed ->
+                            Column(
+                                Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                                    .background(Panel, RoundedCornerShape(16.dp)).padding(15.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(installed.manifest.name, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                        Text("${installed.manifest.publisher} · v${installed.manifest.version}", color = Muted, fontSize = 11.sp)
+                                    }
+                                    androidx.compose.material3.Switch(
+                                        checked = installed.enabled,
+                                        onCheckedChange = { enabled ->
+                                            ThirdPartyExtensionStore.setEnabled(context, installed.manifest.id, enabled)
+                                            installedPackages = ThirdPartyExtensionStore.installed(context)
+                                        }
+                                    )
+                                }
+                                Text(installed.manifest.description, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 7.dp))
+                                Text("Permissions: ${installed.grantedPermissions.joinToString { it.name }}", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 5.dp))
+                                TextButton(onClick = {
+                                    ThirdPartyExtensionStore.uninstall(context, installed.manifest.id)
+                                    installedPackages = ThirdPartyExtensionStore.installed(context)
+                                }) { Text("Uninstall", color = Color(0xFFFF8A8A)) }
+                            }
+                        }
+                    }
+                    extensionCandidate?.let { candidate ->
+                        AlertDialog(
+                            onDismissRequest = { extensionCandidate = null },
+                            containerColor = Panel,
+                            title = { Text("Install ${candidate.name}?") },
+                            text = {
+                                Column {
+                                    Text(candidate.description, color = Muted)
+                                    Text("Publisher: ${candidate.publisher}", modifier = Modifier.padding(top = 8.dp))
+                                    Text("Version: ${candidate.version}", color = Muted, fontSize = 12.sp)
+                                    Text("Requested permissions: ${candidate.permissions.joinToString { it.name }}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                                    Text("This package only declares provider metadata. Downloaded code is never executed.", color = Color(0xFFFFC477), fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    runCatching {
+                                        ThirdPartyExtensionStore.install(context, candidate.toJson().toString(), candidate.permissions)
+                                    }.onSuccess {
+                                        installedPackages = ThirdPartyExtensionStore.installed(context)
+                                        extensionCandidate = null
+                                        extensionError = null
+                                    }.onFailure {
+                                        extensionError = it.message ?: "Could not install provider."
+                                        extensionCandidate = null
+                                    }
+                                }) { Text("Approve and install", color = Violet) }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { extensionCandidate = null }) { Text("Cancel", color = Muted) }
+                            }
+                        )
+                    }
+                    extensionError?.let { message ->
+                        AlertDialog(
+                            onDismissRequest = { extensionError = null },
+                            containerColor = Panel,
+                            title = { Text("Provider not installed") },
+                            text = { Text(message, color = Muted) },
+                            confirmButton = { TextButton(onClick = { extensionError = null }) { Text("OK", color = Violet) } }
+                        )
                     }
                 }
                 else -> {
